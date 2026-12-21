@@ -16,11 +16,15 @@
 
 services:
   mysql:
-    # !reset is required: Compose merges port lists, so a plain [] would leave the
-    # base file's host port published.
-    ports: !reset []
+    # Loopback only: reachable from the server itself, so Workbench can connect
+    # through an SSH tunnel, but never from the internet. !override replaces the
+    # base file's public port; without it Compose would merge the two lists.
+    ports: !override
+      - "127.0.0.1:3307:3306"
 
   redis:
+    # !reset is required: Compose merges port lists, so a plain [] would leave the
+    # base file's host port published.
     ports: !reset []
 
   backend:
