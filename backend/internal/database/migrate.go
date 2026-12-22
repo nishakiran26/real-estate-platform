@@ -44,16 +44,73 @@ func AllModels() []any {
 		&models.FeaturedProperty{},
 		&models.HomeBanner{},
 		&models.StaticPage{},
+		&models.Lead{},
 	}
 }
 
 // AutoMigrate creates or updates every table, then adds the composite indexes
 // that the struct tags cannot express.
 func AutoMigrate(db *gorm.DB) error {
+	// Read before migrating: a column that does not exist yet means this is the
+	// first start since the feature arrived, which is when its backfill runs.
+	m := db.Migrator()
+	firstLiveCities := m.HasTable(&models.City{}) && !m.HasColumn(&models.City{}, "IsLive")
+	firstProjects := m.HasTable(&models.Property{}) && !m.HasColumn(&models.Property{}, "IsProject")
+
 	if err := db.AutoMigrate(AllModels()...); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
+	if err := makeEmailOptional(db); err != nil {
+		return err
+	}
+	if firstLiveCities {
+		// Pune is the launch city; every other city starts as "Upcoming soon".
+		if err := db.Exec("UPDATE cities SET is_live = 1 WHERE slug = ?", "pune").Error; err != nil {
+			return fmt.Errorf("mark launch city live: %w", err)
+		}
+	}
+	if firstProjects {
+		// Before this flag, every sale listing from a builder account was a
+		// project. Owner and broker listings stay individual properties.
+		if err := db.Exec(`UPDATE properties SET is_project = 1
+			WHERE purpose = 'BUY' AND posted_by_type IN ('CLIENT', 'ADMIN')
+			AND client_id IN (SELECT id FROM clients WHERE profile_type = 'BUILDER')`).Error; err != nil {
+			return fmt.Errorf("flag existing projects: %w", err)
+		}
+	}
+
+	// The site was renamed to NestSpace; page titles seeded under the old name
+	// are stored rows, so they are renamed in place. Harmless once done.
+	if err := db.Exec(`UPDATE static_pages SET meta_title = REPLACE(meta_title, 'RERA Property Platform', 'NestSpace')
+		WHERE meta_title LIKE '%RERA Property Platform%'`).Error; err != nil {
+		return fmt.Errorf("rename page titles: %w", err)
+	}
 	return createCompositeIndexes(db)
+}
+
+// makeEmailOptional lets users.email hold NULL. AutoMigrate does not reliably
+// relax NOT NULL on an existing column, and registering without an email
+// stores NULL (several NULLs are allowed under the unique index; several empty
+// strings are not). It does nothing once the column already allows NULL.
+func makeEmailOptional(db *gorm.DB) error {
+	columns, err := db.Migrator().ColumnTypes(&models.User{})
+	if err != nil {
+		return fmt.Errorf("read users columns: %w", err)
+	}
+	for _, column := range columns {
+		if column.Name() == "email" {
+			if nullable, ok := column.Nullable(); ok && nullable {
+				return nil
+			}
+		}
+	}
+	if err := db.Exec("ALTER TABLE users MODIFY email VARCHAR(255) NULL").Error; err != nil {
+		return fmt.Errorf("make users.email optional: %w", err)
+	}
+	if err := db.Exec("UPDATE users SET email = NULL WHERE email = ''").Error; err != nil {
+		return fmt.Errorf("clear empty emails: %w", err)
+	}
+	return nil
 }
 
 // compositeIndexes back the hot query paths: the public search filters on

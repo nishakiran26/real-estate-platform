@@ -49,13 +49,18 @@ type PropertyFilter struct {
 	PossessionBefore   *time.Time
 	IsFeatured         *bool
 	IsRERAVerified     *bool
-	Search             string
-	Statuses           []models.PropertyStatus // workflow statuses to include
-	SortBy             string
-	SortOrder          string
-	Offset             int
-	Limit              int
-	ExcludeID          uint
+	// IsProject narrows to builder projects (true) or individual posts (false).
+	IsProject *bool
+	// LiveCitiesOnly hides listings in cities that are not open yet, so the
+	// public search never shows stock in a city marked "Upcoming soon".
+	LiveCitiesOnly bool
+	Search         string
+	Statuses       []models.PropertyStatus // workflow statuses to include
+	SortBy         string
+	SortOrder      string
+	Offset         int
+	Limit          int
+	ExcludeID      uint
 }
 
 // PropertyWrite bundles a property with the child collections written in the
@@ -456,14 +461,24 @@ func (r *propertyRepo) applyFilter(q *gorm.DB, f PropertyFilter) *gorm.DB {
 	if f.IsRERAVerified != nil {
 		q = q.Where("properties.is_rera_verified = ?", *f.IsRERAVerified)
 	}
+	if f.IsProject != nil {
+		q = q.Where("properties.is_project = ?", *f.IsProject)
+	}
+	if f.LiveCitiesOnly {
+		q = q.Where("properties.city_id IN (SELECT id FROM cities WHERE is_live = ? AND deleted_at IS NULL)", true)
+	}
 	if f.ExcludeID > 0 {
 		q = q.Where("properties.id <> ?", f.ExcludeID)
 	}
 	if f.Search != "" {
 		like := "%" + f.Search + "%"
+		// The locality and city names are searched too: someone typing "Baner"
+		// means the place, and few listings repeat it in their own name.
 		q = q.Where(`properties.name LIKE ? OR properties.project_name LIKE ?
-			OR properties.builder_name LIKE ? OR properties.address LIKE ?`,
-			like, like, like, like)
+			OR properties.builder_name LIKE ? OR properties.address LIKE ?
+			OR properties.locality_id IN (SELECT id FROM localities WHERE name LIKE ? AND deleted_at IS NULL)
+			OR properties.city_id IN (SELECT id FROM cities WHERE name LIKE ? AND deleted_at IS NULL)`,
+			like, like, like, like, like, like)
 	}
 	return q
 }

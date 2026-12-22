@@ -113,7 +113,7 @@ func truncateAll(t *testing.T, db *gorm.DB) {
 		// Rental marketplace tables: omitting one leaves rows behind that
 		// collide with the fresh IDs the next test creates.
 		"rental_details", "property_visits", "property_reports", "rental_alerts",
-		"featured_properties", "properties", "notifications",
+		"featured_properties", "properties", "notifications", "leads",
 		"notification_preferences", "audit_logs", "customer_profiles", "clients",
 		"otp_requests", "refresh_tokens", "login_histories", "user_roles", "users",
 		"home_banners", "static_pages", "localities", "cities", "amenities", "roles",
@@ -263,6 +263,10 @@ func (env *testEnv) seedLocation(t *testing.T) (uint, uint) {
 	city := models.City{Name: "Pune", Slug: "pune", State: "Maharashtra", IsPopular: true}
 	if err := env.db.Where("slug = ?", "pune").FirstOrCreate(&city).Error; err != nil {
 		t.Fatalf("seed city: %v", err)
+	}
+	// Listings are only taken in live cities, and Pune is the launch city.
+	if err := env.db.Model(&city).Update("is_live", true).Error; err != nil {
+		t.Fatalf("mark city live: %v", err)
 	}
 	locality := models.Locality{CityID: city.ID, Name: "Baner", Slug: "baner"}
 	if err := env.db.Where("city_id = ? AND slug = ?", city.ID, "baner").

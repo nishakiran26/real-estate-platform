@@ -1,7 +1,9 @@
 <script setup>
+import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { onMounted, ref } from 'vue'
 import { publicApi } from '@/services/api'
 import { usePropertyStore } from '@/stores/property'
+import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site'
 
 const properties = usePropertyStore()
 const pages = ref([])
@@ -25,13 +27,13 @@ onMounted(async () => {
       <div class="footer-grid">
         <div>
           <div class="brand">
-            <span class="brand-mark" aria-hidden="true">R</span>
-            <strong>RERA Properties</strong>
+            <BrandLogo dark size="26px" />
           </div>
           <p class="small muted mt-1">
-            Discover RERA-registered flats, apartments and new residential projects across India.
-            Every listing is reviewed before it is published.
+            Buy, rent or sell homes in Pune. Every listing is reviewed by our team before it is
+            published.
           </p>
+          <a class="footer-call" :href="`tel:${CONTACT_PHONE_TEL}`">✆ {{ CONTACT_PHONE_DISPLAY }}</a>
         </div>
 
         <nav aria-labelledby="footer-explore">
@@ -69,7 +71,9 @@ onMounted(async () => {
           >
             {{ page.title }}
           </RouterLink>
-          <RouterLink :to="{ name: 'register' }">List your project</RouterLink>
+          <RouterLink :to="{ name: 'sell' }">Post your property free</RouterLink>
+          <RouterLink :to="{ name: 'broker' }">For brokers</RouterLink>
+          <RouterLink :to="{ name: 'contact' }">Contact us</RouterLink>
         </nav>
       </div>
 
@@ -83,7 +87,7 @@ onMounted(async () => {
       </div>
 
       <div class="footer-base">
-        <span class="tiny muted">© {{ year }} RERA Properties. All rights reserved.</span>
+        <span class="tiny muted">© {{ year }} {{ APP_NAME }}. All rights reserved.</span>
         <RouterLink class="tiny" :to="{ name: 'static-page', params: { slug: 'privacy-policy' } }">
           Privacy
         </RouterLink>
@@ -107,6 +111,7 @@ onMounted(async () => {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; color: var(--white); }
+.footer-call { display: inline-block; margin-top: 10px; color: var(--accent-500); font-weight: 700; }
 .brand-mark {
   width: 32px;
   height: 32px;

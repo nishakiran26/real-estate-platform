@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clientApi } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
 import { useUiStore } from '@/stores/ui'
 import { DOC_TYPES, MEDIA_TYPES, STATUS_VARIANT } from '@/utils/constants'
@@ -11,18 +12,50 @@ const route = useRoute()
 const router = useRouter()
 const store = usePropertyStore()
 const ui = useUiStore()
+const auth = useAuthStore()
 
 const propertyId = computed(() => (route.params.id ? Number(route.params.id) : null))
 const isEdit = computed(() => Boolean(propertyId.value))
 
+// Sale (BUY) or rent. Chosen on a new listing, from ?purpose= when the person
+// came from the Sell page, and fixed once the listing exists.
+const purpose = ref(String(route.query.purpose || '').toUpperCase() === 'RENT' ? 'RENT' : 'BUY')
+const isRent = computed(() => purpose.value === 'RENT')
+
+// Only the administrator adds builder projects. A project needs its RERA
+// registration; a single flat from an owner or broker does not.
+const isProject = ref(auth.isAdmin && route.query.project !== '0' && !route.query.purpose)
+const showRera = computed(() => auth.isAdmin && isProject.value && !isRent.value)
+
+const rental = reactive({
+  monthly_rent: '',
+  security_deposit: '',
+  maintenance_amount: '',
+  maintenance_included: false,
+  available_from: '',
+  furnishing_type: 'UNFURNISHED',
+  tenant_preference: 'ANYONE',
+  pet_allowed: false,
+  min_lease_months: 11,
+  max_lease_months: 0,
+  notice_period_days: 30,
+})
+
 const step = ref('basics') // basics | configurations | rera | media | review
-const steps = [
-  { key: 'basics', label: 'Basics' },
-  { key: 'configurations', label: 'Configurations' },
-  { key: 'rera', label: 'RERA' },
-  { key: 'media', label: 'Photos & documents' },
-  { key: 'review', label: 'Review' },
-]
+const steps = computed(() =>
+  [
+    { key: 'basics', label: 'Basics' },
+    { key: 'configurations', label: isRent.value ? 'Unit & rent' : 'Units & price' },
+    showRera.value ? { key: 'rera', label: 'RERA' } : null,
+    { key: 'media', label: 'Photos & documents' },
+    { key: 'review', label: 'Review' },
+  ].filter(Boolean),
+)
+
+// Where this person's listings are managed.
+const listRoute = computed(() =>
+  auth.isAdmin ? { name: 'admin-properties' } : { name: 'client-properties' },
+)
 
 const form = reactive({
   name: '',
@@ -65,6 +98,12 @@ const fieldErrors = ref({})
 const localities = computed(() =>
   store.localities.filter((locality) => String(locality.city_id) === String(form.city_id)),
 )
+
+// Owners and brokers can post only where the site is live. The administrator
+// can prepare listings for an upcoming city before it opens.
+function cityDisabled(city) {
+  return !auth.isAdmin && !city.is_live && String(city.id) !== String(form.city_id)
+}
 
 const canEdit = computed(
   () => !property.value || ['DRAFT', 'REJECTED', 'APPROVED', 'PUBLISHED'].includes(property.value.property_status),
@@ -118,7 +157,21 @@ function buildPayload() {
       number_of_units: Number(config.number_of_units) || 0,
     })),
     amenity_ids: amenityIds.value,
-    rera: rera.registration_number ? { ...rera } : null,
+    rera: showRera.value && rera.registration_number ? { ...rera } : null,
+    purpose: purpose.value,
+    is_project: showRera.value,
+    rental: isRent.value
+      ? {
+          ...rental,
+          monthly_rent: Number(rental.monthly_rent) || 0,
+          security_deposit: Number(rental.security_deposit) || 0,
+          maintenance_amount: Number(rental.maintenance_amount) || 0,
+          min_lease_months: Number(rental.min_lease_months) || 0,
+          max_lease_months: Number(rental.max_lease_months) || 0,
+          notice_period_days: Number(rental.notice_period_days) || 0,
+          available_from: rental.available_from || '',
+        }
+      : null,
   }
 }
 
@@ -128,6 +181,7 @@ async function save({ silent = false } = {}) {
   fieldErrors.value = {}
   try {
     const payload = buildPayload()
+    if (isEdit.value) delete payload.purpose
     const res = isEdit.value
       ? await clientApi.updateProperty(propertyId.value, payload)
       : await clientApi.createProperty(payload)
@@ -154,18 +208,26 @@ async function submitForReview() {
   const saved = await save({ silent: true })
   if (!saved) return
 
-  const confirmed = await ui.confirm({
-    title: 'Submit for review?',
-    message:
-      'An administrator will verify the project and RERA details before it is published. You will be notified of the outcome.',
-    confirmLabel: 'Submit for review',
-  })
+  const confirmed = await ui.confirm(
+    auth.isAdmin
+      ? {
+          title: 'Publish this listing?',
+          message: 'It will be visible to everyone straight away.',
+          confirmLabel: 'Publish',
+        }
+      : {
+          title: 'Submit for review?',
+          message:
+            'Our team checks every listing before it is published. You will be notified when it is approved, or told what to fix.',
+          confirmLabel: 'Submit for review',
+        },
+  )
   if (!confirmed) return
 
   try {
     await clientApi.submitProperty(propertyId.value)
-    ui.success('Submitted for review')
-    router.push({ name: 'client-properties' })
+    ui.success(auth.isAdmin ? 'Published' : 'Submitted for review')
+    router.push(listRoute.value)
   } catch (err) {
     ui.error(err.message)
   }
@@ -237,6 +299,8 @@ onMounted(async () => {
   await store.loadReference()
   if (!isEdit.value) {
     addConfiguration()
+    // Start owners and brokers in the live city.
+    if (!form.city_id && store.liveCities.length === 1) form.city_id = store.liveCities[0].id
     return
   }
 
@@ -245,6 +309,14 @@ onMounted(async () => {
     const res = await clientApi.property(propertyId.value)
     const item = res.data
     property.value = item
+    purpose.value = item.purpose === 'RENT' ? 'RENT' : 'BUY'
+    isProject.value = Boolean(item.is_project)
+    if (item.rental_details) {
+      Object.assign(rental, {
+        ...item.rental_details,
+        available_from: item.rental_details.available_from || '',
+      })
+    }
 
     Object.assign(form, {
       name: item.name,
@@ -292,23 +364,31 @@ onMounted(async () => {
   <div class="form-view">
     <div class="section-head">
       <div>
-        <h2>{{ isEdit ? 'Edit property' : 'Add a property' }}</h2>
+        <h2>
+          {{ isEdit ? 'Edit listing' : auth.isAdmin && isProject ? 'Add a project' : isRent ? 'Post a property for rent' : 'Post a property for sale' }}
+        </h2>
         <p>
           <template v-if="property">
             <span class="badge" :class="`badge-${STATUS_VARIANT[property.property_status] || 'neutral'}`">
               {{ humanise(property.property_status) }}
             </span>
           </template>
-          <template v-else>Saved as a draft until you submit it for review</template>
+          <template v-else-if="auth.isAdmin">Saved as a draft until you publish it</template>
+          <template v-else>Free to post. Saved as a draft until you submit it for review.</template>
         </p>
       </div>
       <div class="row">
-        <RouterLink class="btn btn-ghost" :to="{ name: 'client-properties' }">Cancel</RouterLink>
+        <RouterLink class="btn btn-ghost" :to="listRoute">Cancel</RouterLink>
         <button class="btn btn-outline" :disabled="saving" @click="save()">
-          {{ saving ? 'Saving…' : 'Save draft' }}
+          {{ saving ? 'Saving…' : isEdit ? 'Save' : 'Save draft' }}
         </button>
-        <button v-if="isEdit" class="btn btn-primary" :disabled="saving" @click="submitForReview">
-          Submit for review
+        <button
+          v-if="isEdit && !['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
+          class="btn btn-primary"
+          :disabled="saving"
+          @click="submitForReview"
+        >
+          {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
         </button>
       </div>
     </div>
@@ -334,21 +414,61 @@ onMounted(async () => {
 
     <!-- Basics ------------------------------------------------------------ -->
     <section v-show="step === 'basics'" class="panel">
+      <div class="field">
+        <span class="label">I want to <span class="req">*</span></span>
+        <div class="purpose-toggle" role="radiogroup">
+          <button
+            type="button"
+            class="purpose"
+            :class="{ active: !isRent }"
+            :disabled="isEdit"
+            role="radio"
+            :aria-checked="!isRent"
+            @click="purpose = 'BUY'"
+          >
+            Sell
+          </button>
+          <button
+            type="button"
+            class="purpose"
+            :class="{ active: isRent }"
+            :disabled="isEdit"
+            role="radio"
+            :aria-checked="isRent"
+            @click="purpose = 'RENT'; isProject = false"
+          >
+            Rent out
+          </button>
+        </div>
+        <span v-if="isEdit" class="field-hint">
+          Sale or rent cannot be changed after posting. Post a new listing instead.
+        </span>
+      </div>
+
+      <label v-if="auth.isAdmin && !isRent" class="check mb-2">
+        <input v-model="isProject" type="checkbox" />
+        <span>This is a builder project (needs a RERA registration number)</span>
+      </label>
+
       <div class="form-grid">
         <label class="field">
-          <span class="label">Project name <span class="req">*</span></span>
+          <span class="label">
+            {{ showRera ? 'Project name' : 'Listing title' }} <span class="req">*</span>
+          </span>
           <input
             v-model="form.name"
             class="input"
             :class="{ 'input-error': fieldErrors.name }"
+            :placeholder="showRera ? 'Green Valley Phase 2' : isRent ? '2 BHK flat for rent in Baner' : '3 BHK flat for sale in Wakad'"
             required
           />
           <span v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</span>
         </label>
 
         <label class="field">
-          <span class="label">Builder name shown on the listing</span>
-          <input v-model="form.builder_name" class="input" />
+          <span class="label">{{ showRera ? 'Builder name shown on the listing' : 'Society or building name' }}</span>
+          <input v-if="showRera" v-model="form.builder_name" class="input" />
+          <input v-else v-model="form.project_name" class="input" placeholder="Optional" />
         </label>
 
         <label class="field">
@@ -377,8 +497,13 @@ onMounted(async () => {
           <span class="label">City <span class="req">*</span></span>
           <select v-model="form.city_id" class="select" required @change="form.locality_id = ''">
             <option value="">Select a city</option>
-            <option v-for="city in store.cities" :key="city.id" :value="city.id">
-              {{ city.name }}
+            <option
+              v-for="city in store.cities"
+              :key="city.id"
+              :value="city.id"
+              :disabled="cityDisabled(city)"
+            >
+              {{ city.name }}{{ city.is_live ? '' : ' (Upcoming soon)' }}
             </option>
           </select>
           <span v-if="fieldErrors.city_id" class="field-error">{{ fieldErrors.city_id }}</span>
@@ -402,7 +527,7 @@ onMounted(async () => {
           <input v-model="form.pincode" class="input" maxlength="6" inputmode="numeric" />
         </label>
 
-        <label class="field">
+        <label v-if="!isRent" class="field">
           <span class="label">Possession date</span>
           <input v-model="form.possession_date" class="input" type="date" />
         </label>
@@ -429,7 +554,11 @@ onMounted(async () => {
           v-model="form.description"
           class="textarea"
           rows="6"
-          placeholder="Describe the project, its location advantages and what makes it distinctive."
+          :placeholder="
+            showRera
+              ? 'Describe the project, its location advantages and what makes it distinctive.'
+              : 'Describe the home: floor, facing, parking, nearby schools, offices and transport.'
+          "
         ></textarea>
       </label>
 
@@ -448,17 +577,85 @@ onMounted(async () => {
 
     <!-- Configurations ---------------------------------------------------- -->
     <section v-show="step === 'configurations'" class="panel">
+      <template v-if="isRent">
+        <div class="panel-head"><h4>Rent and terms</h4></div>
+        <div class="form-grid">
+          <label class="field">
+            <span class="label">Monthly rent (₹) <span class="req">*</span></span>
+            <input v-model="rental.monthly_rent" class="input" type="number" min="0" required />
+          </label>
+          <label class="field">
+            <span class="label">Security deposit (₹)</span>
+            <input v-model="rental.security_deposit" class="input" type="number" min="0" />
+          </label>
+          <label class="field">
+            <span class="label">Maintenance per month (₹)</span>
+            <input
+              v-model="rental.maintenance_amount"
+              class="input"
+              type="number"
+              min="0"
+              :disabled="rental.maintenance_included"
+            />
+          </label>
+          <label class="field">
+            <span class="label">Available from</span>
+            <input v-model="rental.available_from" class="input" type="date" />
+          </label>
+          <label class="field">
+            <span class="label">Furnishing</span>
+            <select v-model="rental.furnishing_type" class="select">
+              <option v-for="option in store.furnishingOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">Preferred tenants</span>
+            <select v-model="rental.tenant_preference" class="select">
+              <option v-for="option in store.tenantPreferences" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">Minimum lease (months)</span>
+            <input v-model="rental.min_lease_months" class="input" type="number" min="0" max="120" />
+          </label>
+          <label class="field">
+            <span class="label">Notice period (days)</span>
+            <input v-model="rental.notice_period_days" class="input" type="number" min="0" max="365" />
+          </label>
+        </div>
+        <div class="row-wrap mb-2">
+          <label class="check">
+            <input v-model="rental.maintenance_included" type="checkbox" />
+            <span>Maintenance included in the rent</span>
+          </label>
+          <label class="check">
+            <input v-model="rental.pet_allowed" type="checkbox" />
+            <span>Pets allowed</span>
+          </label>
+        </div>
+      </template>
+
       <div class="panel-head">
-        <h4>Unit configurations</h4>
-        <button class="btn btn-outline btn-sm" @click="addConfiguration">Add configuration</button>
+        <h4>{{ isRent ? 'The unit' : showRera ? 'Unit configurations' : 'Size and price' }}</h4>
+        <button v-if="showRera" class="btn btn-outline btn-sm" @click="addConfiguration">
+          Add configuration
+        </button>
       </div>
       <p class="muted small">
-        At least one configuration with a price is required before a project can be submitted.
+        <template v-if="isRent">Describe the flat or house being let.</template>
+        <template v-else-if="showRera">
+          At least one configuration with a price is required before a project can be published.
+        </template>
+        <template v-else>Name it by size, for example "2 BHK", and give the asking price.</template>
       </p>
 
       <div v-for="(config, index) in configurations" :key="index" class="config card card-pad">
         <div class="row-between mb-1">
-          <strong>Configuration {{ index + 1 }}</strong>
+          <strong>{{ configurations.length > 1 ? `Configuration ${index + 1}` : 'Details' }}</strong>
           <button
             v-if="configurations.length > 1"
             class="btn btn-ghost btn-sm"
@@ -473,7 +670,7 @@ onMounted(async () => {
             <span class="label">Name <span class="req">*</span></span>
             <input v-model="config.name" class="input" placeholder="2 BHK" required />
           </label>
-          <label class="field">
+          <label v-if="!isRent" class="field">
             <span class="label">Price (₹) <span class="req">*</span></span>
             <input v-model="config.price" class="input" type="number" min="0" required />
           </label>
@@ -501,11 +698,11 @@ onMounted(async () => {
             <span class="label">Balconies</span>
             <input v-model="config.balconies" class="input" type="number" min="0" max="20" />
           </label>
-          <label class="field">
+          <label v-if="showRera" class="field">
             <span class="label">Units available</span>
             <input v-model="config.number_of_units" class="input" type="number" min="0" />
           </label>
-          <label class="field">
+          <label v-if="!isRent" class="field">
             <span class="label">Availability</span>
             <select v-model="config.availability" class="select">
               <option value="AVAILABLE">Available</option>
@@ -567,7 +764,7 @@ onMounted(async () => {
     <!-- Media ------------------------------------------------------------- -->
     <section v-show="step === 'media'" class="panel">
       <div v-if="!isEdit" class="alert alert-info">
-        Save the draft first — photos are attached to a saved project.
+        Save the draft first — photos are attached to a saved listing.
       </div>
 
       <template v-else>
@@ -631,14 +828,18 @@ onMounted(async () => {
       <div class="panel-head"><h4>Before you submit</h4></div>
       <ul class="checklist">
         <li :class="{ done: form.name && form.city_id && form.locality_id }">
-          Project name and location
+          Title and location
         </li>
-        <li :class="{ done: configurations.some((c) => c.name && Number(c.price) > 0) }">
-          At least one configuration with a price
+        <li v-if="isRent" :class="{ done: Number(rental.monthly_rent) > 0 }">The monthly rent</li>
+        <li v-else :class="{ done: configurations.some((c) => c.name && Number(c.price) > 0) }">
+          The size and price
         </li>
-        <li :class="{ done: form.description?.length > 40 }">A description buyers can act on</li>
+        <li :class="{ done: Boolean(form.address) }">The address</li>
+        <li :class="{ done: form.description?.length > 40 }">A description people can act on</li>
         <li :class="{ done: media.length > 0 }">At least one photo</li>
-        <li :class="{ done: Boolean(rera.registration_number) }">RERA registration number</li>
+        <li v-if="showRera" :class="{ done: Boolean(rera.registration_number) }">
+          RERA registration number
+        </li>
       </ul>
 
       <div v-if="statusHistory.length" class="mt-3">
@@ -654,14 +855,21 @@ onMounted(async () => {
         </ul>
       </div>
 
-      <button class="btn btn-primary mt-3" :disabled="!isEdit || saving" @click="submitForReview">
-        Submit for review
+      <p v-if="!auth.isAdmin" class="small muted mt-3 mb-0">
+        After you submit, our team reviews the listing. It becomes visible to others once approved.
+      </p>
+      <button class="btn btn-primary mt-2" :disabled="!isEdit || saving" @click="submitForReview">
+        {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
       </button>
     </section>
   </div>
 </template>
 
 <style scoped>
+.purpose-toggle { display: inline-flex; gap: 4px; padding: 4px; background: var(--ink-100); border-radius: var(--radius); }
+.purpose { padding: 8px 22px; border: 0; border-radius: var(--radius-sm); background: none; font-weight: 600; color: var(--ink-600); cursor: pointer; }
+.purpose.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }
+.purpose:disabled { cursor: not-allowed; }
 .steps {
   display: flex;
   gap: 4px;

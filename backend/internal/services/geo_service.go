@@ -28,7 +28,8 @@ func NewGeoService(geo repositories.GeoRepository, c *cache.Client) *GeoService 
 }
 
 func (s *GeoService) ListCities(ctx context.Context, popularOnly bool) ([]dto.CityResponse, error) {
-	key := "meta:cities:" + boolKey(popularOnly)
+	// v2: entries now carry is_live; older cached lists without it are ignored.
+	key := "meta:cities:v2:" + boolKey(popularOnly)
 	var cached []dto.CityResponse
 	if err := s.cache.GetJSON(ctx, key, &cached); err == nil {
 		return cached, nil
@@ -64,6 +65,9 @@ func (s *GeoService) CreateCity(ctx context.Context, req dto.CreateCityRequest) 
 		Latitude: req.Latitude, Longitude: req.Longitude,
 		IsPopular: req.IsPopular, DisplayOrder: req.DisplayOrder,
 	}
+	if req.IsLive != nil {
+		city.IsLive = *req.IsLive
+	}
 	if err := s.geo.CreateCity(ctx, city); err != nil {
 		if errors.Is(err, repositories.ErrDuplicate) {
 			return nil, Conflict("A city with this name already exists")
@@ -91,6 +95,9 @@ func (s *GeoService) UpdateCity(ctx context.Context, id uint, req dto.CreateCity
 	city.Longitude = req.Longitude
 	city.IsPopular = req.IsPopular
 	city.DisplayOrder = req.DisplayOrder
+	if req.IsLive != nil {
+		city.IsLive = *req.IsLive
+	}
 	if err := s.geo.UpdateCity(ctx, city); err != nil {
 		return nil, Internal("update city", err)
 	}

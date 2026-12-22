@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -12,8 +13,14 @@ const sidebarOpen = ref(false)
  * One shell serves all three consoles; the navigation is derived from the
  * caller's role, so a customer never sees a builder or admin link at all.
  */
+// The administrator adds and edits listings with the same form owners use,
+// under /client, so the admin menu stays up there too.
+const inAdminConsole = computed(
+  () => route.path.startsWith('/admin') || (auth.isAdmin && route.path.startsWith('/client')),
+)
+
 const sections = computed(() => {
-  if (route.path.startsWith('/admin')) {
+  if (inAdminConsole.value) {
     return [
       {
         label: 'Overview',
@@ -23,19 +30,32 @@ const sections = computed(() => {
         ],
       },
       {
-        label: 'Listings',
+        label: 'Projects',
         items: [
-          { name: 'admin-approvals', label: 'Approval queue', icon: '✓' },
-          { name: 'admin-properties', label: 'All properties', icon: '⌂' },
+          { name: 'admin-properties', query: { project: 'true' }, label: 'Projects', icon: '⌂' },
+          { name: 'client-property-new', label: 'Add a project', icon: '＋' },
+        ],
+      },
+      {
+        label: 'Property posts',
+        items: [
+          { name: 'admin-approvals', label: 'Waiting for approval', icon: '✓' },
+          { name: 'admin-properties', query: { project: 'false' }, label: 'Owner & broker posts', icon: '⌂' },
           { name: 'admin-reports', label: 'Reported listings', icon: '⚠' },
         ],
       },
       {
-        label: 'People',
+        label: 'Enquiries',
         items: [
-          { name: 'admin-clients', label: 'Builders', icon: '⚒' },
-          { name: 'admin-users', label: 'Users', icon: '☺' },
-          { name: 'admin-inquiries', label: 'Leads', icon: '✉' },
+          { name: 'admin-inquiries', query: { tab: 'general' }, label: 'General enquiries', icon: '✉' },
+          { name: 'admin-inquiries', label: 'Property enquiries', icon: '✉' },
+        ],
+      },
+      {
+        label: 'Users',
+        items: [
+          { name: 'admin-users', label: 'All users', icon: '☺' },
+          { name: 'admin-clients', label: 'Owners, brokers & builders', icon: '⚒' },
         ],
       },
       {
@@ -57,10 +77,10 @@ const sections = computed(() => {
         items: [{ name: 'client-dashboard', label: 'Dashboard', icon: '▤' }],
       },
       {
-        label: 'Projects',
+        label: 'Listings',
         items: [
-          { name: 'client-properties', label: 'My properties', icon: '⌂' },
-          { name: 'client-property-new', label: 'Add a property', icon: '＋' },
+          { name: 'client-properties', label: 'My listings', icon: '⌂' },
+          { name: 'client-property-new', label: 'Post a property', icon: '＋' },
         ],
       },
       {
@@ -108,10 +128,19 @@ const sections = computed(() => {
 })
 
 const consoleName = computed(() => {
-  if (route.path.startsWith('/admin')) return 'Admin console'
-  if (route.path.startsWith('/client')) return 'Builder portal'
+  if (inAdminConsole.value) return 'Admin console'
+  if (route.path.startsWith('/client')) return 'My listings'
   return 'My account'
 })
+
+// Several admin items share a route and differ by query, so the route name
+// alone cannot say which one is open.
+function isCurrent(item) {
+  if (route.name !== item.name) return false
+  const wanted = item.query || {}
+  const keys = new Set([...Object.keys(wanted), ...['project', 'tab'].filter((k) => k in route.query)])
+  return [...keys].every((key) => String(route.query[key] ?? '') === String(wanted[key] ?? ''))
+}
 
 watch(() => route.fullPath, () => (sidebarOpen.value = false))
 
@@ -125,9 +154,8 @@ async function logout() {
   <div class="dash">
     <aside class="sidebar" :class="{ open: sidebarOpen }">
       <RouterLink :to="{ name: 'home' }" class="brand">
-        <span class="brand-mark" aria-hidden="true">R</span>
         <span class="brand-text">
-          <strong>RERA</strong>
+          <BrandLogo dark size="21px" />
           <em>{{ consoleName }}</em>
         </span>
       </RouterLink>
@@ -137,9 +165,10 @@ async function logout() {
           <span class="nav-label">{{ section.label }}</span>
           <RouterLink
             v-for="item in section.items"
-            :key="item.name"
-            :to="{ name: item.name }"
+            :key="item.label"
+            :to="{ name: item.name, query: item.query }"
             class="nav-item"
+            :class="{ current: isCurrent(item) }"
           >
             <span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>
             {{ item.label }}
@@ -248,7 +277,7 @@ async function logout() {
   transition: all var(--transition);
 }
 .nav-item:hover { background: rgba(255, 255, 255, 0.08); color: var(--white); }
-.nav-item.router-link-exact-active {
+.nav-item.current {
   background: var(--brand-600);
   color: var(--white);
   font-weight: 600;

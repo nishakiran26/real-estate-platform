@@ -11,6 +11,21 @@ const data = ref(null)
 const loading = ref(true)
 const error = ref('')
 
+// The four things the administrator manages, each with its own count. New
+// enquiries and projects are counted with a one-row page, which returns the total.
+const counts = ref({ projects: 0, newLeads: 0 })
+
+async function loadCounts() {
+  const [projects, leads] = await Promise.all([
+    adminApi.properties({ project: 'true', per_page: 1 }).catch(() => null),
+    adminApi.leads({ status: 'NEW', per_page: 1 }).catch(() => null),
+  ])
+  counts.value = {
+    projects: projects?.meta?.total || 0,
+    newLeads: leads?.meta?.total || 0,
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -24,7 +39,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadCounts()
+})
 </script>
 
 <template>
@@ -43,9 +61,48 @@ onMounted(load)
       </select>
     </div>
 
+    <div class="grid grid-4 manage">
+      <article class="panel manage-card">
+        <span class="tiny muted">Projects</span>
+        <strong>{{ formatNumber(counts.projects) }}</strong>
+        <div class="row-wrap">
+          <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'admin-properties', query: { project: 'true' } }">
+            Manage
+          </RouterLink>
+          <RouterLink class="btn btn-outline btn-sm" :to="{ name: 'client-property-new' }">Add</RouterLink>
+        </div>
+      </article>
+      <article class="panel manage-card" :class="{ attention: data?.stats?.pending_properties }">
+        <span class="tiny muted">Property posts waiting for approval</span>
+        <strong>{{ formatNumber(data?.stats?.pending_properties || 0) }}</strong>
+        <div class="row-wrap">
+          <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'admin-approvals' }">Review</RouterLink>
+          <RouterLink class="btn btn-outline btn-sm" :to="{ name: 'admin-properties', query: { project: 'false' } }">
+            All posts
+          </RouterLink>
+        </div>
+      </article>
+      <article class="panel manage-card" :class="{ attention: counts.newLeads }">
+        <span class="tiny muted">New enquiries</span>
+        <strong>{{ formatNumber(counts.newLeads) }}</strong>
+        <div class="row-wrap">
+          <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'admin-inquiries', query: { tab: 'general' } }">
+            Manage
+          </RouterLink>
+        </div>
+      </article>
+      <article class="panel manage-card">
+        <span class="tiny muted">Users</span>
+        <strong>{{ formatNumber(data?.stats?.total_users || 0) }}</strong>
+        <div class="row-wrap">
+          <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'admin-users' }">Manage</RouterLink>
+        </div>
+      </article>
+    </div>
+
     <div class="grid grid-4">
       <StatTile label="Total users" :value="data?.stats?.total_users || 0" />
-      <StatTile label="Builders" :value="data?.stats?.total_clients || 0" />
+      <StatTile label="Owners, brokers & builders" :value="data?.stats?.total_clients || 0" />
       <StatTile label="Buyers" :value="data?.stats?.total_customers || 0" />
       <StatTile label="Total properties" :value="data?.stats?.total_properties || 0" />
     </div>
@@ -225,6 +282,9 @@ onMounted(load)
 </template>
 
 <style scoped>
+.manage-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; }
+.manage-card strong { font-size: 1.8rem; line-height: 1.1; color: var(--brand-800); }
+.manage-card.attention { border-left: 4px solid var(--accent-600); }
 .period { width: auto; min-width: 160px; }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 20px; align-items: start; }

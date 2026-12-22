@@ -64,6 +64,31 @@ const routes = [
         component: () => import('@/views/public/PropertyListView.vue'),
         meta: { purpose: 'RENT' },
       },
+      // Builder projects only: the same list view, pinned to project=true.
+      {
+        path: 'projects',
+        name: 'projects',
+        component: () => import('@/views/public/PropertyListView.vue'),
+        meta: { title: 'New projects', project: true },
+      },
+      {
+        path: 'sell',
+        name: 'sell',
+        component: () => import('@/views/public/SellView.vue'),
+        meta: { title: 'Sell or rent out your property' },
+      },
+      {
+        path: 'broker',
+        name: 'broker',
+        component: () => import('@/views/public/BrokerView.vue'),
+        meta: { title: 'For brokers' },
+      },
+      {
+        path: 'contact',
+        name: 'contact',
+        component: () => import('@/views/public/ContactView.vue'),
+        meta: { title: 'Contact us' },
+      },
       {
         path: 'builders/:id',
         name: 'builder',
@@ -360,7 +385,7 @@ router.beforeEach(async (to) => {
   return true
 })
 
-const APP_NAME = import.meta.env.VITE_APP_NAME || 'RERA Property Platform'
+const APP_NAME = import.meta.env.VITE_APP_NAME || 'NestSpace'
 
 router.afterEach((to) => {
   // Views with richer titles (a property page) overwrite this in onMounted.

@@ -34,7 +34,11 @@ export const usePropertyStore = defineStore('property', {
 
   getters: {
     cities: (state) => state.reference?.cities || [],
-    localities: (state) => state.reference?.localities || [],
+    // A–Z, whatever order the API sent them in, so every locality list in the
+    // app reads alphabetically.
+    localities: (state) =>
+      [...(state.reference?.localities || [])].sort((a, b) => a.name.localeCompare(b.name)),
+    liveCities: (state) => (state.reference?.cities || []).filter((city) => city.is_live),
     amenities: (state) => state.reference?.amenities || [],
     propertyTypes: (state) => state.reference?.property_types || [],
     constructionStatuses: (state) => state.reference?.construction_status || [],

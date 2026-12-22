@@ -46,6 +46,10 @@ export const publicApi = {
   page: (slug) => http.get(`/pages/${slug}`),
   createInquiry: (payload) => http.post('/inquiries', payload),
 
+  // A general requirement not tied to a listing: the homepage popup, the broker
+  // page and the contact page. It goes to the administrators.
+  createLead: (payload) => http.post('/leads', payload),
+
   // The property is identified by the path, so a visitor cannot book a viewing
   // of one listing while looking at another.
   requestVisit: (key, payload) => http.post(`/properties/${key}/visits`, payload),
@@ -85,6 +89,10 @@ export const customerApi = {
   markNotificationRead: (id) => http.put(`/customer/notifications/${id}/read`),
   markAllNotificationsRead: () => http.put('/customer/notifications/read-all'),
   notificationPreferences: () => http.get('/customer/notification-preferences'),
+
+  // Turns a buyer account into one that can also post properties, without a
+  // second registration. profile_type is OWNER or AGENT.
+  enableListingAccount: (payload) => http.post('/customer/listing-account', payload),
   saveNotificationPreferences: (payload) => http.put('/customer/notification-preferences', payload),
 }
 
@@ -154,6 +162,10 @@ export const adminApi = {
   roles: () => http.get('/admin/roles'),
 
   inquiries: (params) => http.get('/admin/inquiries', { params }),
+
+  // General enquiries from the homepage popup, broker and contact forms.
+  leads: (params) => http.get('/admin/leads', { params }),
+  updateLead: (id, payload) => http.put(`/admin/leads/${id}`, payload),
 
   // Moderation: once anyone can post a flat, some listings are wrong or
   // dishonest, and someone has to answer for them.

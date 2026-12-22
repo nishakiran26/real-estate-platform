@@ -53,6 +53,7 @@ func (s *PropertyService) ListPublic(ctx context.Context, q dto.PropertyListQuer
 	}
 
 	filter, page, perPage := s.buildFilter(q, nil)
+	filter.LiveCitiesOnly = true
 
 	// Rented and withdrawn listings never appear in search, whatever their
 	// approval status. Existing sale listings are all AVAILABLE, so this changes
@@ -289,25 +290,64 @@ func (s *PropertyService) ListForClient(ctx context.Context, clientID uint, q dt
 	return ToPropertyCards(props), newMeta(page, perPage, total), nil
 }
 
-// GetForClient loads one of the builder's own listings, in any state.
+// GetForClient loads one of the caller's own listings, in any state. An
+// administrator (clientID 0) can load any listing. "Not yours" and "does not
+// exist" give the same answer.
 func (s *PropertyService) GetForClient(ctx context.Context, id, clientID uint) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
-	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			// Do not distinguish "not yours" from "does not exist".
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
-	}
-	resp := ToPropertyResponse(p)
-	return &resp, nil
+	return s.reload(ctx, id, clientID)
 }
 
-// Create adds a listing in DRAFT state for the given builder.
+// Create adds a listing in DRAFT state for an owner, broker or builder account.
+// It is always an individual property: only an administrator creates projects.
 func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req dto.CreatePropertyRequest) (*dto.PropertyResponse, error) {
+	return s.create(ctx, clientID, userID, req, false)
+}
+
+// CreateAsAdmin adds a listing owned by the platform itself. The administrator
+// is given a house listing account the first time, so admin listings flow
+// through the same ownership, lead and media paths as everyone else's.
+func (s *PropertyService) CreateAsAdmin(ctx context.Context, adminID uint, req dto.CreatePropertyRequest) (*dto.PropertyResponse, error) {
+	clientID, err := s.houseAccount(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.create(ctx, clientID, adminID, req, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.props.SetProvenance(ctx, created.ID, models.PostedByAdmin, nil); err != nil {
+		return nil, Internal("record listing provenance", err)
+	}
+	return s.reload(ctx, created.ID, 0)
+}
+
+// houseAccount returns the administrator's own listing account, creating it on
+// first use.
+func (s *PropertyService) houseAccount(ctx context.Context, adminID uint) (uint, error) {
+	if client, err := s.accounts.GetClientByUserID(ctx, adminID); err == nil && client != nil {
+		return client.ID, nil
+	}
+	client := &models.Client{
+		UserID: adminID, CompanyName: s.cfg.App.Name,
+		ProfileType:       models.ProfileBuilder,
+		VerificationLevel: models.VerificationAdmin,
+	}
+	if err := s.accounts.CreateClient(ctx, client); err != nil {
+		return 0, Internal("create house listing account", err)
+	}
+	return client.ID, nil
+}
+
+// create is the shared body of Create and CreateAsAdmin. asAdmin lifts the two
+// rules that apply to everyone else: a listing may be a project, and it may be
+// placed in a city that is not live yet.
+func (s *PropertyService) create(ctx context.Context, clientID, userID uint, req dto.CreatePropertyRequest, asAdmin bool) (*dto.PropertyResponse, error) {
 	city, locality, err := s.resolveLocation(ctx, req.CityID, req.LocalityID)
 	if err != nil {
 		return nil, err
+	}
+	if !asAdmin && !city.IsLive {
+		return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 	}
 	if len(req.Configurations) == 0 {
 		return nil, Invalid("Add at least one unit configuration")
@@ -347,6 +387,8 @@ func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req
 		Purpose:            purpose,
 		AvailabilityStatus: models.AvailabilityAvailable,
 		PostedByType:       s.postedByType(ctx, clientID),
+		// A project is a development for sale, and only an administrator says so.
+		IsProject: asAdmin && req.IsProject && purpose == models.PurposeBuy,
 	}
 	// Rentals go stale, so they carry an expiry from the day they are created.
 	// Sale listings leave it nil and never expire.
@@ -380,18 +422,20 @@ func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req
 	if err := s.accounts.RefreshClientPropertyCount(ctx, clientID); err != nil {
 		logger.Log.Warn("could not refresh client property count", "client_id", clientID, "error", err)
 	}
-	return s.GetForClient(ctx, p.ID, clientID)
+	return s.reload(ctx, p.ID, clientID)
 }
 
-// Update edits a listing the builder owns. Editing a published listing sends it
-// back for review so changes cannot bypass approval.
+// Update edits a listing the caller owns. Editing a published listing sends it
+// back for review so changes cannot bypass approval; an administrator
+// (clientID 0) may edit any listing and their edits stay live.
 func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint, req dto.UpdatePropertyRequest) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
+	isAdmin := clientID == 0
+	p, err := s.loadOwned(ctx, id, clientID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
+		return nil, err
+	}
+	if req.IsProject != nil && isAdmin {
+		p.IsProject = *req.IsProject && p.Purpose == models.PurposeBuy
 	}
 
 	if req.Name != nil && strings.TrimSpace(*req.Name) != p.Name {
@@ -420,6 +464,9 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		city, locality, err := s.resolveLocation(ctx, cityID, localityID)
 		if err != nil {
 			return nil, err
+		}
+		if !isAdmin && !city.IsLive && city.ID != p.CityID {
+			return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 		}
 		p.CityID, p.LocalityID = city.ID, locality.ID
 		p.City, p.Locality = *city, *locality
@@ -453,8 +500,9 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		p.MetaDescription = *req.MetaDescription
 	}
 
-	// A published listing that changes returns to the review queue.
-	if p.PropertyStatus == models.PropertyStatusApproved || p.PropertyStatus == models.PropertyStatusPublished {
+	// A published listing that changes returns to the review queue, unless the
+	// reviewer is the one changing it.
+	if !isAdmin && (p.PropertyStatus == models.PropertyStatusApproved || p.PropertyStatus == models.PropertyStatusPublished) {
 		p.PropertyStatus = models.PropertyStatusSubmitted
 	}
 
@@ -489,36 +537,33 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		return nil, Internal("update property", err)
 	}
 	s.invalidateSearchCache(ctx)
-	return s.GetForClient(ctx, p.ID, clientID)
+	return s.reload(ctx, p.ID, clientID)
 }
 
-// Delete removes a listing the builder owns.
+// Delete removes a listing the caller owns; an administrator (clientID 0) may
+// remove any listing.
 func (s *PropertyService) Delete(ctx context.Context, id, clientID uint) error {
-	if _, err := s.props.GetForOwner(ctx, id, clientID); err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return NotFound("Property not found")
-		}
-		return Internal("load property", err)
+	p, err := s.loadOwned(ctx, id, clientID)
+	if err != nil {
+		return err
 	}
 	if err := s.props.Delete(ctx, id); err != nil {
 		return Internal("delete property", err)
 	}
-	if err := s.accounts.RefreshClientPropertyCount(ctx, clientID); err != nil {
-		logger.Log.Warn("could not refresh client property count", "client_id", clientID, "error", err)
+	if err := s.accounts.RefreshClientPropertyCount(ctx, p.ClientID); err != nil {
+		logger.Log.Warn("could not refresh client property count", "client_id", p.ClientID, "error", err)
 	}
 	s.invalidateSearchCache(ctx)
 	return nil
 }
 
 // Submit moves a draft or rejected listing into the review queue after checking
-// that it carries enough information to be reviewed.
+// that it carries enough information to be reviewed. An administrator's own
+// listing (clientID 0) needs no review and is published straight away.
 func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
+	p, err := s.loadOwned(ctx, id, clientID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
+		return nil, err
 	}
 	switch p.PropertyStatus {
 	case models.PropertyStatusDraft, models.PropertyStatusRejected:
@@ -530,6 +575,13 @@ func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint)
 	}
 	if err := validateForSubmission(p); err != nil {
 		return nil, err
+	}
+	if clientID == 0 {
+		if err := s.props.ChangeStatus(ctx, id, models.PropertyStatusPublished, userID, "Published by administrator"); err != nil {
+			return nil, Internal("publish property", err)
+		}
+		s.invalidateSearchCache(ctx)
+		return s.reload(ctx, id, clientID)
 	}
 	if err := s.props.ChangeStatus(ctx, id, models.PropertyStatusSubmitted, userID, "Submitted for review"); err != nil {
 		return nil, Internal("submit property", err)
@@ -553,14 +605,14 @@ func validateForSubmission(p *models.Property) error {
 		missing = append(missing, "at least one property image")
 	}
 
-	// RERA registration applies to projects offered for sale. An individual
-	// letting a flat has no project registration, so demanding one would make
-	// rental listings impossible to submit.
+	// RERA registration applies to builder projects. An owner letting or
+	// reselling one flat has no project registration of their own to give, so
+	// demanding one would make their listing impossible to submit.
 	if p.Purpose == models.PurposeRent {
 		if p.RentalDetails == nil || p.RentalDetails.MonthlyRent <= 0 {
 			missing = append(missing, "the monthly rent")
 		}
-	} else if p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "" {
+	} else if p.IsProject && (p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "") {
 		missing = append(missing, "the RERA registration number")
 	}
 	if len(missing) > 0 {
@@ -644,6 +696,9 @@ func (s *PropertyService) buildFilter(q dto.PropertyListQuery, statuses []models
 	}
 	if b := parseBool(q.RERAVerified); b != nil {
 		f.IsRERAVerified = b
+	}
+	if b := parseBool(q.Project); b != nil {
+		f.IsProject = b
 	}
 	if q.PossessionBefore != "" {
 		if d, err := time.Parse("2006-01-02", q.PossessionBefore); err == nil {
@@ -1230,7 +1285,7 @@ func (s *PropertyService) CreateOnBehalf(ctx context.Context, clientID, adminID 
 		return nil, Internal("load listing account", err)
 	}
 
-	created, err := s.Create(ctx, clientID, adminID, req)
+	created, err := s.create(ctx, clientID, adminID, req, true)
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,11 @@ type City struct {
 	IsPopular     bool    `gorm:"default:false" json:"is_popular"`
 	DisplayOrder  int     `gorm:"default:0" json:"display_order"`
 
+	// IsLive marks a city the platform is actively serving. Only live cities
+	// take listings and appear in search; the rest are shown as "Upcoming soon"
+	// so a visitor never lands on an empty results page.
+	IsLive bool `gorm:"default:false;index" json:"is_live"`
+
 	Localities []Locality `gorm:"foreignKey:CityID" json:"localities,omitempty"`
 }
 
@@ -96,6 +101,11 @@ type Property struct {
 
 	// Possession
 	PossessionDate *time.Time `json:"possession_date"`
+
+	// IsProject marks a builder project (a RERA-registered development) as
+	// opposed to a single flat or house posted by its owner or a broker. Only
+	// an administrator can create or flag a project.
+	IsProject bool `gorm:"default:false;index" json:"is_project"`
 
 	// Flags
 	IsFeatured     bool `gorm:"default:false;index" json:"is_featured"`

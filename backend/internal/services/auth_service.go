@@ -131,7 +131,7 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 	}
 
 	user := &models.User{
-		Email:        email,
+		Email:        models.OptionalString(email),
 		Mobile:       mobile,
 		PasswordHash: hash,
 		FullName:     strings.TrimSpace(req.FullName),
@@ -166,7 +166,7 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 		}
 		client := &models.Client{
 			UserID: user.ID, CompanyName: company,
-			ContactEmail: user.Email, ContactPhone: user.Mobile,
+			ContactEmail: user.Email.String(), ContactPhone: user.Mobile,
 			ProfileType:       reg.profileType,
 			VerificationLevel: models.VerificationUnverified,
 		}
@@ -196,8 +196,10 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 
 	// Verification codes are best-effort: a delivery failure must not undo a
 	// successful registration, since the user can request a resend.
-	if _, err := s.issueOTP(ctx, user, email, models.OTPPurposeEmailVerify, meta); err != nil {
-		logger.Log.Warn("could not send email verification OTP", "user_id", user.ID, "error", err)
+	if email != "" {
+		if _, err := s.issueOTP(ctx, user, email, models.OTPPurposeEmailVerify, meta); err != nil {
+			logger.Log.Warn("could not send email verification OTP", "user_id", user.ID, "error", err)
+		}
 	}
 	if _, err := s.issueOTP(ctx, user, mobile, models.OTPPurposeMobileVerify, meta); err != nil {
 		logger.Log.Warn("could not send mobile verification OTP", "user_id", user.ID, "error", err)
@@ -296,14 +298,15 @@ func (s *AuthService) SendOTP(ctx context.Context, req dto.SendOTPRequest, meta 
 
 // issueOTP generates, stores and dispatches a one-time code.
 func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifier string, purpose models.OTPPurpose, meta RequestMeta) (*dto.OTPResponse, error) {
-	// Throttle: at most 3 codes per identifier per 15 minutes. The database
-	// count keeps the limit effective even when Redis is unavailable.
+	// Throttle: at most 5 codes per identifier per 15 minutes. Registration
+	// already spends one, and 3 locked people out after two resends. The
+	// database count keeps the limit effective even when Redis is unavailable.
 	since := time.Now().Add(-15 * time.Minute)
 	recent, err := s.authRepo.CountRecentOTPs(ctx, identifier, since)
 	if err != nil {
 		return nil, Internal("count recent OTPs", err)
 	}
-	if recent >= 3 {
+	if recent >= 5 {
 		return nil, TooMany("Too many verification codes requested. Please try again in a few minutes.")
 	}
 
@@ -348,9 +351,9 @@ func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifie
 
 // dispatchOTP delivers the code on the channel implied by the identifier.
 func (s *AuthService) dispatchOTP(ctx context.Context, user *models.User, identifier, code string, purpose models.OTPPurpose) {
-	subject := "Your verification code"
+	subject := "Your " + s.cfg.App.Name + " verification code"
 	if purpose == models.OTPPurposeForgotPassword {
-		subject = "Reset your password"
+		subject = "Reset your " + s.cfg.App.Name + " password"
 	}
 	body := fmt.Sprintf("Hello %s,\n\nYour %s verification code is %s.\nIt expires in %d minutes.\n\nIf you did not request this, you can ignore this message.",
 		user.FullName, s.cfg.App.Name, code, s.cfg.OTP.TTL/60)
@@ -658,7 +661,7 @@ func (s *AuthService) issueTokens(ctx context.Context, user *models.User, family
 		clientID = &client.ID
 	}
 
-	pair, err := s.jwt.GenerateTokenPair(user.ID, user.Email, user.Mobile, user.FullName, roles, clientID)
+	pair, err := s.jwt.GenerateTokenPair(user.ID, user.Email.String(), user.Mobile, user.FullName, roles, clientID)
 	if err != nil {
 		return nil, Internal("generate tokens", err)
 	}
@@ -702,7 +705,7 @@ func ToUserResponse(u *models.User) dto.UserResponse {
 		roles = append(roles, dto.RoleResponse{ID: r.ID, Code: r.Code, Name: r.Name})
 	}
 	return dto.UserResponse{
-		ID: u.ID, FullName: u.FullName, Email: u.Email, Mobile: u.Mobile,
+		ID: u.ID, FullName: u.FullName, Email: u.Email.String(), Mobile: u.Mobile,
 		AvatarURL: u.AvatarURL, Status: string(u.Status),
 		EmailVerified: u.EmailVerified, MobileVerified: u.MobileVerified,
 		Roles: roles,

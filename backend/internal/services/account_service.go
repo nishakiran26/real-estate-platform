@@ -49,7 +49,7 @@ func (s *AccountService) UpdateProfile(ctx context.Context, userID uint, req dto
 	if req.AvatarURL != "" {
 		fields["avatar_url"] = req.AvatarURL
 	}
-	if email := strings.ToLower(strings.TrimSpace(req.Email)); email != "" && email != user.Email {
+	if email := strings.ToLower(strings.TrimSpace(req.Email)); email != "" && email != user.Email.String() {
 		exists, err := s.users.EmailExists(ctx, email)
 		if err != nil {
 			return nil, Internal("check email", err)
@@ -395,7 +395,7 @@ func (s *AccountService) EnableListingAccount(
 	client := &models.Client{
 		UserID:            userID,
 		CompanyName:       company,
-		ContactEmail:      user.Email,
+		ContactEmail:      user.Email.String(),
 		ContactPhone:      user.Mobile,
 		ProfileType:       models.ProfileType(req.ProfileType),
 		VerificationLevel: verificationFor(user),

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { authApi } from '@/services/api'
+import { authApi, customerApi } from '@/services/api'
 import { configureAuth } from '@/services/http'
 
 const ACCESS_KEY = 'rera_access_token'
@@ -50,7 +50,7 @@ export const useAuthStore = defineStore('auth', {
         .map((part) => part[0].toUpperCase())
         .join(''),
     needsVerification: (state) =>
-      Boolean(state.user) && !state.user.email_verified && !state.user.mobile_verified,
+      Boolean(state.user) && !state.user.mobile_verified && !(state.user.email && state.user.email_verified),
     // Where a role lands after signing in.
     homeRoute() {
       if (this.isAdmin) return { name: 'admin-dashboard' }
@@ -140,6 +140,19 @@ export const useAuthStore = defineStore('auth', {
         this.clear()
         return false
       }
+    },
+
+    /**
+     * Lets a signed-in buyer post properties too, on the same account. The new
+     * role only reaches the server inside a fresh token, so the session is
+     * refreshed and the profile re-read before the caller moves on.
+     * profileType is OWNER or AGENT (a broker).
+     */
+    async becomeLister(profileType = 'OWNER') {
+      if (this.isClient || this.isAdmin) return
+      await customerApi.enableListingAccount({ profile_type: profileType })
+      await this.refreshSession()
+      await this.loadProfile()
     },
 
     /** Re-reads the profile so role or verification changes are picked up. */

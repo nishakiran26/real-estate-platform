@@ -16,6 +16,9 @@ type Config struct {
 		Env         string
 		URL         string // public URL of this API
 		FrontendURL string // public URL of the SPA, used in emails and share links
+		// LeadEmail receives a copy of every general enquiry. Empty sends none;
+		// administrators still see each one in the console.
+		LeadEmail string
 	}
 	Server struct {
 		Port            string
@@ -94,10 +97,11 @@ type Config struct {
 // Load reads the environment, applying development-friendly defaults.
 func Load() *Config {
 	c := &Config{}
-	c.App.Name = getenv("APP_NAME", "RERA Property Platform")
+	c.App.Name = getenv("APP_NAME", "NestSpace")
 	c.App.Env = getenv("APP_ENV", "development")
 	c.App.URL = getenv("APP_URL", "http://localhost:8080")
 	c.App.FrontendURL = getenv("FRONTEND_URL", "http://localhost:5173")
+	c.App.LeadEmail = getenv("LEAD_NOTIFY_EMAIL", "")
 
 	c.Server.Port = getenv("PORT", "8080")
 	c.Server.ReadTimeoutSec = getenvInt("SERVER_READ_TIMEOUT", 30)

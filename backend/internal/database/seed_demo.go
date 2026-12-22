@@ -119,7 +119,7 @@ func ensureDemoBuilder(db *gorm.DB, b demoBuilder) (*models.Client, error) {
 			return nil, fmt.Errorf("hash demo password: %w", hashErr)
 		}
 		user = models.User{
-			Email: b.email, Mobile: b.mobile, PasswordHash: hash, FullName: b.ownerName,
+			Email: models.OptionalString(b.email), Mobile: b.mobile, PasswordHash: hash, FullName: b.ownerName,
 			Status: models.StatusActive, EmailVerified: true, MobileVerified: true,
 			ConsentEmail: true,
 		}

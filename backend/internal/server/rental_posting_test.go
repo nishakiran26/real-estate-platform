@@ -152,9 +152,10 @@ func TestRentalSubmissionDoesNotRequireRERA(t *testing.T) {
 	}
 }
 
-// A sale listing still needs its RERA number: the rental exemption must not
-// weaken the existing rule.
-func TestSaleSubmissionStillRequiresRERA(t *testing.T) {
+// An individual sale listing needs no RERA number of its own: only builder
+// projects, which an administrator posts, must carry one. (See
+// TestAProjectStillNeedsItsRERANumber for the project rule.)
+func TestIndividualSaleNeedsNoRERA(t *testing.T) {
 	env := setup(t)
 	cityID, localityID := env.seedLocation(t)
 	builderToken, _ := env.register(t, "client", "reraneed@example.com", "9800000403", "RERA Needed")
@@ -168,8 +169,8 @@ func TestSaleSubmissionStillRequiresRERA(t *testing.T) {
 
 	res := env.do(t, http.MethodPost,
 		fmt.Sprintf("/api/v1/client/properties/%d/submit", propertyID), builderToken, nil)
-	if res.Status == http.StatusOK {
-		t.Error("a sale listing without a RERA number was accepted for review")
+	if res.Status != http.StatusOK {
+		t.Errorf("an individual sale without a RERA number was refused: %d (%s)", res.Status, res.Message)
 	}
 }
 

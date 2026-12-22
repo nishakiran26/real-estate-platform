@@ -109,7 +109,7 @@ function reset() {
       <select id="f-city" v-model="draft.city" class="select" @change="onCityChange">
         <option value="">All cities</option>
         <option v-for="city in store.cities" :key="city.id" :value="city.slug">
-          {{ city.name }}
+          {{ city.name }}{{ city.is_live ? "" : " (Upcoming soon)" }}
         </option>
       </select>
     </div>

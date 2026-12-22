@@ -139,7 +139,7 @@ func (s *EngagementService) notifyBuilderOfLead(ctx context.Context, p *models.P
 	}
 	to := client.ContactEmail
 	if to == "" && client.User.ID != 0 {
-		to = client.User.Email
+		to = client.User.Email.String()
 	}
 	if to == "" {
 		return

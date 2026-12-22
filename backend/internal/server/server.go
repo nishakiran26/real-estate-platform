@@ -58,6 +58,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	reportRepo := repositories.NewReportRepository(db)
 	alertRepo := repositories.NewAlertRepository(db)
 	statsRepo := repositories.NewStatsRepository(db)
+	leadRepo := repositories.NewLeadRepository(db)
 
 	// Cross-cutting infrastructure.
 	jwtService := auth.NewJWTService(cfg.JWT.Secret, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL, cfg.JWT.Issuer)
@@ -83,6 +84,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	reportService := services.NewReportService(reportRepo, propertyRepo, accountRepo, userRepo)
 	expiryService := services.NewExpiryService(propertyRepo, accountRepo)
 	seoService := services.NewSEOService(propertyRepo, geoRepo, cmsRepo, cfg)
+	leadService := services.NewLeadService(leadRepo, userRepo, accountRepo, notifier, cfg)
 
 	// Handlers: HTTP only.
 	handlerSet := routes.Handlers{
@@ -97,6 +99,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 		Admin: handlers.NewAdminHandler(adminService, analyticsService, propertyService,
 			geoService, cmsService, engagementService, mediaService, reportService,
 			expiryService),
+		Lead: handlers.NewLeadHandler(leadService),
 	}
 
 	e := echo.New()

@@ -64,6 +64,9 @@ func (s *AdminService) ListProperties(ctx context.Context, q dto.AdminPropertyLi
 			models.AvailabilityStatus(strings.ToUpper(q.Availability)),
 		}
 	}
+	if b := parseBool(q.Project); b != nil {
+		filter.IsProject = b
+	}
 	if q.Status != "" {
 		filter.Statuses = []models.PropertyStatus{models.PropertyStatus(strings.ToUpper(q.Status))}
 	}
@@ -334,7 +337,7 @@ func (s *AdminService) notifyBuilder(ctx context.Context, p *models.Property, ti
 	}
 	to := client.ContactEmail
 	if to == "" && client.User.ID != 0 {
-		to = client.User.Email
+		to = client.User.Email.String()
 	}
 	if to == "" {
 		return

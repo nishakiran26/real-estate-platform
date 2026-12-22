@@ -18,6 +18,7 @@ type Handlers struct {
 	Customer *handlers.CustomerHandler
 	Client   *handlers.ClientHandler
 	Admin    *handlers.AdminHandler
+	Lead     *handlers.LeadHandler
 }
 
 // Deps carries the middleware and configuration the router needs.
@@ -114,6 +115,9 @@ func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit e
 	// lead is: the person who notices a flat is already let is the one searching
 	// for it, and they will not create an account to say so.
 	g.POST("/properties/:key/report", h.Public.ReportProperty, leadLimit)
+	// A general requirement (homepage popup, broker and contact forms) goes to
+	// the administrators. Open to anonymous visitors, so it shares the limit.
+	g.POST("/leads", h.Lead.Create, leadLimit)
 }
 
 // registerCustomer mounts the buyer account area.
@@ -228,6 +232,8 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.GET("/roles", h.Admin.ListRoles)
 
 	g.GET("/inquiries", h.Admin.ListInquiries)
+	g.GET("/leads", h.Lead.List)
+	g.PUT("/leads/:id", h.Lead.Update)
 
 	// Moderation: once anyone can post a flat, some listings are wrong or
 	// dishonest, and someone has to answer for them.

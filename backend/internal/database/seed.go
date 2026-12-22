@@ -71,7 +71,7 @@ func seedAdmin(db *gorm.DB, cfg *config.Config) error {
 	}
 	now := time.Now()
 	admin := models.User{
-		Email:            cfg.Seed.AdminEmail,
+		Email:            models.OptionalString(cfg.Seed.AdminEmail),
 		Mobile:           cfg.Seed.AdminMobile,
 		PasswordHash:     hash,
 		FullName:         "Platform Administrator",
@@ -137,6 +137,7 @@ func seedCities(db *gorm.DB) error {
 			city: models.City{
 				Name: "Pune", State: "Maharashtra", StateCode: "MH", PincodePrefix: "411",
 				Latitude: 18.5204, Longitude: 73.8567, IsPopular: true, DisplayOrder: 1,
+				IsLive: true, // the launch city; the others show as "Upcoming soon"
 			},
 			localities: []models.Locality{
 				{Name: "Baner", Pincode: "411045", Latitude: 18.5590, Longitude: 73.7868, AvgPricePerSqft: 11500, IsPopular: true, DisplayOrder: 1},
@@ -171,6 +172,11 @@ func seedCities(db *gorm.DB) error {
 		},
 	}
 
+	// The rest of Pune and Pimpri-Chinchwad, so an owner anywhere in the city can
+	// pick their area. Coordinates are approximate area centres; no price per
+	// square foot is claimed for them.
+	data[0].localities = append(data[0].localities, puneAreas()...)
+
 	for _, entry := range data {
 		city := entry.city
 		city.Slug = utils.Slugify(city.Name)
@@ -193,31 +199,31 @@ func seedStaticPages(db *gorm.DB) error {
 	pages := []models.StaticPage{
 		{
 			Title: "About Us", Slug: "about-us", IsPublished: true,
-			MetaTitle: "About Us | RERA Property Platform",
+			MetaTitle: "About Us | NestSpace",
 			Content: "<p>We help home buyers discover RERA-registered residential projects across India, " +
 				"starting with Pune. Every project listed on the platform is submitted by a verified builder " +
 				"and reviewed by our team before it is published.</p>",
 		},
 		{
 			Title: "Contact Us", Slug: "contact-us", IsPublished: true,
-			MetaTitle: "Contact Us | RERA Property Platform",
+			MetaTitle: "Contact Us | NestSpace",
 			Content:   "<p>Write to us at support@example.com for help with a listing or an inquiry.</p>",
 		},
 		{
 			Title: "Privacy Policy", Slug: "privacy-policy", IsPublished: true,
-			MetaTitle: "Privacy Policy | RERA Property Platform",
+			MetaTitle: "Privacy Policy | NestSpace",
 			Content: "<p>We collect only the information needed to connect buyers with builders. " +
 				"Marketing communication is sent only where you have given explicit consent, and you can " +
 				"withdraw that consent at any time from your account settings.</p>",
 		},
 		{
 			Title: "Terms and Conditions", Slug: "terms-and-conditions", IsPublished: true,
-			MetaTitle: "Terms and Conditions | RERA Property Platform",
+			MetaTitle: "Terms and Conditions | NestSpace",
 			Content:   "<p>Use of this platform is subject to these terms.</p>",
 		},
 		{
 			Title: "RERA Disclaimer", Slug: "rera-disclaimer", IsPublished: true,
-			MetaTitle: "RERA Disclaimer | RERA Property Platform",
+			MetaTitle: "RERA Disclaimer | NestSpace",
 			Content: "<p>Project information, including RERA registration details, is supplied by the " +
 				"builder. While we verify registration numbers against the details submitted to us, buyers " +
 				"must independently verify every project and its regulatory approvals with the relevant RERA " +
@@ -264,3 +270,86 @@ const (
 	imgBannerCity  = "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?w=1600&q=80&auto=format&fit=crop"
 	imgBannerReady = "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1600&q=80&auto=format&fit=crop"
 )
+
+// puneAreas lists the Pune localities beyond the original seven, A to Z.
+// Seeding is idempotent, so they are added to an existing database on the next
+// start without touching the localities already there.
+func puneAreas() []models.Locality {
+	areas := []struct {
+		name, pincode string
+		lat, lng      float64
+	}{
+		{"Akurdi", "411035", 18.6480, 73.7650},
+		{"Ambegaon", "411046", 18.4520, 73.8460},
+		{"Aundh", "411007", 18.5580, 73.8075},
+		{"Balewadi", "411045", 18.5760, 73.7790},
+		{"Bavdhan", "411021", 18.5150, 73.7820},
+		{"Bhosari", "411026", 18.6290, 73.8480},
+		{"Bhugaon", "412115", 18.5050, 73.7500},
+		{"Bibwewadi", "411037", 18.4730, 73.8640},
+		{"Bopodi", "411020", 18.5700, 73.8350},
+		{"Camp", "411001", 18.5150, 73.8780},
+		{"Chakan", "410501", 18.7600, 73.8630},
+		{"Charholi", "412105", 18.6300, 73.9000},
+		{"Chikhali", "412114", 18.6800, 73.8000},
+		{"Chinchwad", "411033", 18.6440, 73.7920},
+		{"Deccan Gymkhana", "411004", 18.5170, 73.8410},
+		{"Dhankawadi", "411043", 18.4600, 73.8500},
+		{"Dhanori", "411015", 18.5930, 73.9050},
+		{"Dhayari", "411041", 18.4450, 73.8100},
+		{"Dighi", "411015", 18.6150, 73.8700},
+		{"Erandwane", "411004", 18.5080, 73.8300},
+		{"Fursungi", "412308", 18.4750, 73.9800},
+		{"Ghorpadi", "411001", 18.5300, 73.9000},
+		{"Kalewadi", "411017", 18.6100, 73.7900},
+		{"Kalyani Nagar", "411006", 18.5480, 73.9030},
+		{"Karve Nagar", "411052", 18.4900, 73.8190},
+		{"Katraj", "411046", 18.4530, 73.8600},
+		{"Keshav Nagar", "411036", 18.5370, 73.9480},
+		{"Khadki", "411003", 18.5630, 73.8520},
+		{"Kiwale", "412101", 18.6600, 73.7300},
+		{"Kondhwa", "411048", 18.4670, 73.8900},
+		{"Koregaon Park", "411001", 18.5360, 73.8930},
+		{"Lohegaon", "411047", 18.6000, 73.9250},
+		{"Magarpatta", "411013", 18.5150, 73.9270},
+		{"Mahalunge", "411045", 18.5700, 73.7600},
+		{"Manjri", "412307", 18.5180, 73.9750},
+		{"Marunji", "411057", 18.6050, 73.7300},
+		{"Model Colony", "411016", 18.5300, 73.8350},
+		{"Mohammed Wadi", "411060", 18.4600, 73.9200},
+		{"Moshi", "412105", 18.6700, 73.8500},
+		{"Mundhwa", "411036", 18.5330, 73.9330},
+		{"Narhe", "411041", 18.4480, 73.8250},
+		{"NIBM Road", "411048", 18.4800, 73.9000},
+		{"Nigdi", "411044", 18.6510, 73.7700},
+		{"Pashan", "411021", 18.5400, 73.7930},
+		{"Pimple Gurav", "411061", 18.5900, 73.8150},
+		{"Pimple Nilakh", "411027", 18.5770, 73.7890},
+		{"Pimple Saudagar", "411027", 18.5990, 73.8000},
+		{"Pimpri", "411018", 18.6270, 73.8000},
+		{"Punawale", "411033", 18.6260, 73.7400},
+		{"Ravet", "412101", 18.6470, 73.7400},
+		{"Sadashiv Peth", "411030", 18.5100, 73.8500},
+		{"Sangvi", "411027", 18.5800, 73.8200},
+		{"Shivajinagar", "411005", 18.5310, 73.8470},
+		{"Sinhagad Road", "411030", 18.4800, 73.8250},
+		{"Sus", "411021", 18.5450, 73.7550},
+		{"Swargate", "411042", 18.5000, 73.8580},
+		{"Talegaon Dabhade", "410506", 18.7350, 73.6750},
+		{"Tathawade", "411033", 18.6220, 73.7480},
+		{"Undri", "411060", 18.4550, 73.9080},
+		{"Vishrantwadi", "411015", 18.5720, 73.8780},
+		{"Wagholi", "412207", 18.5800, 73.9800},
+		{"Wanowrie", "411040", 18.4850, 73.8980},
+		{"Warje", "411058", 18.4850, 73.7950},
+		{"Yerawada", "411006", 18.5530, 73.8850},
+	}
+	out := make([]models.Locality, 0, len(areas))
+	for i, a := range areas {
+		out = append(out, models.Locality{
+			Name: a.name, Pincode: a.pincode, Latitude: a.lat, Longitude: a.lng,
+			DisplayOrder: 100 + i,
+		})
+	}
+	return out
+}

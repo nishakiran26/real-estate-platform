@@ -252,7 +252,7 @@ func (s *VisitService) notifyOwner(ctx context.Context, p *models.Property, visi
 	}
 	to := client.ContactEmail
 	if to == "" && client.User.ID != 0 {
-		to = client.User.Email
+		to = client.User.Email.String()
 	}
 	if to == "" {
 		return

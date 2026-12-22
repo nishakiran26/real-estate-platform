@@ -27,6 +27,7 @@ func formatTime(t time.Time) string {
 func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 	resp := dto.PropertyResponse{
 		ID: p.ID, Name: p.Name, Slug: p.Slug,
+		IsProject:   p.IsProject,
 		ProjectName: p.ProjectName, BuilderName: p.BuilderName,
 		PropertyType:       string(p.PropertyType),
 		PropertyStatus:     string(p.PropertyStatus),
@@ -121,6 +122,7 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 func ToPropertyCard(p *models.Property) dto.PropertyCard {
 	card := dto.PropertyCard{
 		ID: p.ID, Name: p.Name, Slug: p.Slug,
+		IsProject: p.IsProject, PostedByType: string(p.PostedByType),
 		BuilderName:        p.BuilderName,
 		PropertyType:       string(p.PropertyType),
 		ConstructionStatus: string(p.ConstructionStatus),
@@ -226,7 +228,7 @@ func ToCityResponse(c *models.City) dto.CityResponse {
 	return dto.CityResponse{
 		ID: c.ID, Name: c.Name, Slug: c.Slug, State: c.State,
 		StateCode: c.StateCode, Latitude: c.Latitude, Longitude: c.Longitude,
-		IsPopular: c.IsPopular, DisplayOrder: c.DisplayOrder,
+		IsPopular: c.IsPopular, DisplayOrder: c.DisplayOrder, IsLive: c.IsLive,
 	}
 }
 
@@ -265,7 +267,7 @@ func ToClientResponse(c *models.Client) dto.ClientResponse {
 	}
 	if c.User.ID != 0 {
 		resp.OwnerName = c.User.FullName
-		resp.OwnerEmail = c.User.Email
+		resp.OwnerEmail = c.User.Email.String()
 		resp.Status = string(c.User.Status)
 	}
 	return resp

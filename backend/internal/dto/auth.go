@@ -4,7 +4,8 @@ package dto
 // roles a visitor may claim; administrators are provisioned separately.
 type RegisterRequest struct {
 	FullName string `json:"full_name" validate:"required,min=2,max=255"`
-	Email    string `json:"email" validate:"required,email"`
+	// Email is optional: many people register with a mobile number alone.
+	Email    string `json:"email" validate:"omitempty,email"`
 	Mobile   string `json:"mobile" validate:"required,mobile"`
 	Password string `json:"password" validate:"required,min=8,max=72"`
 

@@ -26,6 +26,10 @@ type CreatePropertyRequest struct {
 	Purpose string         `json:"purpose" validate:"omitempty,oneof=BUY RENT"`
 	Rental  *RentalRequest `json:"rental"`
 
+	// IsProject marks a builder project. Honoured only for an administrator;
+	// anyone else always posts an individual property.
+	IsProject bool `json:"is_project"`
+
 	MetaTitle       string `json:"meta_title" validate:"omitempty,max=300"`
 	MetaDescription string `json:"meta_description" validate:"omitempty,max=500"`
 }
@@ -51,6 +55,8 @@ type UpdatePropertyRequest struct {
 	AmenityIDs     []uint                 `json:"amenity_ids"`
 	RERA           *RERARequest           `json:"rera"`
 	Rental         *RentalRequest         `json:"rental"`
+	// IsProject can be changed by an administrator only.
+	IsProject *bool `json:"is_project"`
 
 	MetaTitle       *string `json:"meta_title" validate:"omitempty,max=300"`
 	MetaDescription *string `json:"meta_description" validate:"omitempty,max=500"`
@@ -85,6 +91,7 @@ type RERARequest struct {
 // PropertyResponse is the full detail payload.
 type PropertyResponse struct {
 	ID                 uint                    `json:"id"`
+	IsProject          bool                    `json:"is_project"`
 	Name               string                  `json:"name"`
 	Slug               string                  `json:"slug"`
 	ProjectName        string                  `json:"project_name"`
@@ -134,6 +141,8 @@ type PropertyResponse struct {
 // PropertyCard is the compact listing payload.
 type PropertyCard struct {
 	ID                 uint            `json:"id"`
+	IsProject          bool            `json:"is_project"`
+	PostedByType       string          `json:"posted_by_type,omitempty"`
 	Name               string          `json:"name"`
 	Slug               string          `json:"slug"`
 	BuilderName        string          `json:"builder_name"`
@@ -262,6 +271,7 @@ type CityResponse struct {
 	Longitude    float64 `json:"longitude"`
 	IsPopular    bool    `json:"is_popular"`
 	DisplayOrder int     `json:"display_order"`
+	IsLive       bool    `json:"is_live"`
 }
 
 type LocalityResponse struct {
@@ -314,9 +324,12 @@ type PropertyListQuery struct {
 	PossessionBefore   string  `query:"possession_before"`
 	Featured           string  `query:"featured"`
 	RERAVerified       string  `query:"rera_verified"`
-	Search             string  `query:"q"`
-	SortBy             string  `query:"sort"`
-	SortOrder          string  `query:"order"`
+	// Project is "true" for builder projects only, "false" for individual
+	// properties only; empty means both.
+	Project   string `query:"project"`
+	Search    string `query:"q"`
+	SortBy    string `query:"sort"`
+	SortOrder string `query:"order"`
 }
 
 type AdminPropertyListQuery struct {
@@ -332,6 +345,9 @@ type AdminPropertyListQuery struct {
 	// Empty means both, so the existing queue is unchanged.
 	Purpose      string `query:"purpose"`
 	Availability string `query:"availability"`
+	// Project narrows to builder projects ("true") or to individual posts
+	// ("false"): an administrator manages the two separately.
+	Project string `query:"project"`
 }
 
 type ApprovePropertyRequest struct {

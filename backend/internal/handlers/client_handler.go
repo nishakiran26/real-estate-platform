@@ -122,7 +122,14 @@ func (h *ClientHandler) CreateProperty(c echo.Context) error {
 	if err := bind(c, &req); err != nil {
 		return err
 	}
-	property, err := h.props.Create(c.Request().Context(), clientID, middleware.UserID(c), req)
+	var property *dto.PropertyResponse
+	if middleware.IsAdmin(c) {
+		// An administrator posts as the platform itself, and is the only one
+		// who may post a builder project.
+		property, err = h.props.CreateAsAdmin(c.Request().Context(), middleware.UserID(c), req)
+	} else {
+		property, err = h.props.Create(c.Request().Context(), clientID, middleware.UserID(c), req)
+	}
 	if err != nil {
 		return fail(c, err)
 	}

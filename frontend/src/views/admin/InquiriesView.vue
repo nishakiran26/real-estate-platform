@@ -1,11 +1,23 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import GeneralEnquiries from '@/views/admin/GeneralEnquiries.vue'
 import { adminApi } from '@/services/api'
 import { INQUIRY_STATUS_VARIANT } from '@/utils/constants'
 import { formatDateTime, formatPrice, humanise } from '@/utils/format'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import SkeletonCard from '@/components/feedback/SkeletonCard.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+
+const route = useRoute()
+const router = useRouter()
+// General enquiries come from the site forms; property enquiries are about a
+// particular listing. The tab is in the URL so the menu can link to each.
+const tab = computed(() => (route.query.tab === 'general' ? 'general' : 'property'))
+function setTab(next) {
+  router.replace({ query: { ...route.query, tab: next === 'general' ? 'general' : undefined } })
+  if (next !== 'general') load(1)
+}
 
 const items = ref([])
 const meta = ref(null)
@@ -33,19 +45,33 @@ async function load(page = 1) {
   }
 }
 
-onMounted(() => load())
+onMounted(() => {
+  if (tab.value === 'property') load()
+})
 </script>
 
 <template>
   <div>
-    <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
-
     <div class="section-head">
       <div>
-        <h2>Leads</h2>
-        <p>{{ meta?.total || 0 }} inquiry(ies) across all builders</p>
+        <h2>Enquiries</h2>
+        <p v-if="tab === 'property'">{{ meta?.total || 0 }} enquiry(ies) about listings</p>
       </div>
     </div>
+
+    <div class="tabs mb-2" role="tablist">
+      <button class="tab" :class="{ active: tab === 'general' }" role="tab" @click="setTab('general')">
+        General enquiries
+      </button>
+      <button class="tab" :class="{ active: tab === 'property' }" role="tab" @click="setTab('property')">
+        Property enquiries
+      </button>
+    </div>
+
+    <GeneralEnquiries v-if="tab === 'general'" />
+
+    <template v-else>
+    <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
     <div class="toolbar panel">
       <input
@@ -109,10 +135,14 @@ onMounted(() => load())
     </div>
 
     <PaginationBar :meta="meta" @change="load" />
+    </template>
   </div>
 </template>
 
 <style scoped>
+.tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--ink-100); border-radius: var(--radius); }
+.tab { padding: 8px 16px; border: 0; border-radius: var(--radius-sm); background: none; font-weight: 600; color: var(--ink-600); cursor: pointer; }
+.tab.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }
 .toolbar { display: grid; grid-template-columns: 1fr 210px auto; gap: 10px; padding: 14px; margin-bottom: 16px; }
 
 @media (max-width: 700px) {
