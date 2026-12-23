@@ -60,7 +60,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	reportRepo := repositories.NewReportRepository(db)
 	alertRepo := repositories.NewAlertRepository(db)
 	statsRepo := repositories.NewStatsRepository(db)
-	leadRepo := repositories.NewLeadRepository(db)
+	crmRepo := repositories.NewCRMRepository(db)
 	siteRepo := repositories.NewSiteRepository(db)
 
 	// Cross-cutting infrastructure.
@@ -87,11 +87,16 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	reportService := services.NewReportService(reportRepo, propertyRepo, accountRepo, userRepo)
 	expiryService := services.NewExpiryService(propertyRepo, accountRepo, cfg.Rental.ResaleListingDays)
 	seoService := services.NewSEOService(propertyRepo, geoRepo, cmsRepo, cfg)
-	leadService := services.NewLeadService(leadRepo, userRepo, accountRepo, notifier, cfg)
+	// The CRM files every enquiry and contact attempt on a customer profile.
+	crmService := services.NewCRMService(crmRepo, userRepo, accountRepo, propertyRepo, cfg)
+	leadService := services.NewLeadService(crmService, notifier, cfg)
 	siteService := services.NewSiteService(siteRepo, propertyRepo, mediaRepo, engagementRepo,
 		userRepo, accountRepo, authService, store, notifier, cfg)
 	// WhatsApp actions use the central NestSpace number from the settings.
 	engagementService.SetCentralWhatsApp(siteService.CentralWhatsApp)
+	engagementService.SetCRM(crmService)
+	visitService.SetCRM(crmService)
+	siteService.SetCRM(crmService)
 
 	// Handlers: HTTP only.
 	handlerSet := routes.Handlers{
@@ -107,6 +112,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 			geoService, cmsService, engagementService, mediaService, reportService,
 			expiryService),
 		Lead: handlers.NewLeadHandler(leadService),
+		CRM:  handlers.NewCRMHandler(crmService),
 		Site: handlers.NewSiteHandler(siteService, propertyService, engagementService),
 	}
 

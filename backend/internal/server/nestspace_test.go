@@ -354,11 +354,11 @@ func TestAGeneralEnquiryReachesTheAdministrators(t *testing.T) {
 
 	// Only an administrator can read the list.
 	customerToken, _ := env.register(t, "customer", "nosy@example.com", "9800000517", "Nosy")
-	if res := env.do(t, http.MethodGet, "/api/v1/admin/leads", customerToken, nil); res.Status != http.StatusForbidden {
+	if res := env.do(t, http.MethodGet, "/api/v1/admin/crm/leads", customerToken, nil); res.Status != http.StatusForbidden {
 		t.Errorf("a customer listed enquiries: status %d", res.Status)
 	}
 
-	list := env.do(t, http.MethodGet, "/api/v1/admin/leads", adminToken, nil)
+	list := env.do(t, http.MethodGet, "/api/v1/admin/crm/leads", adminToken, nil)
 	if list.Status != http.StatusOK || len(list.List) != 1 {
 		t.Fatalf("admin list: status %d, %d leads", list.Status, len(list.List))
 	}
@@ -369,9 +369,9 @@ func TestAGeneralEnquiryReachesTheAdministrators(t *testing.T) {
 		t.Error("no administrator was notified of the enquiry")
 	}
 
-	updated := env.do(t, http.MethodPut, fmt.Sprintf("/api/v1/admin/leads/%d", leadID), adminToken,
-		map[string]any{"status": "CONTACTED", "remarks": "Called, wants Baner"})
-	if updated.Status != http.StatusOK || updated.Data["status"] != "CONTACTED" {
-		t.Errorf("update lead: status %d, %v", updated.Status, updated.Data["status"])
+	updated := env.do(t, http.MethodPut, fmt.Sprintf("/api/v1/admin/crm/leads/%d", leadID), adminToken,
+		map[string]any{"name": "Asha", "mobile": "9800000516", "stage": "CONTACTED", "remarks": "Called, wants Baner"})
+	if updated.Status != http.StatusOK || updated.Data["stage"] != "CONTACTED" {
+		t.Errorf("update lead: status %d (%s), %v", updated.Status, updated.Message, updated.Data["stage"])
 	}
 }

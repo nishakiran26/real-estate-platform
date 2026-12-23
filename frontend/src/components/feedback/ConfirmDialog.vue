@@ -35,7 +35,7 @@ watch(
     >
       <div class="dialog">
         <h3>{{ ui.confirmState.title }}</h3>
-        <p v-if="ui.confirmState.message" class="muted">{{ ui.confirmState.message }}</p>
+        <p v-if="ui.confirmState.message" class="muted" style="white-space: pre-line">{{ ui.confirmState.message }}</p>
         <div class="dialog-actions">
           <button class="btn btn-outline" @click="ui.resolveConfirm(false)">
             {{ ui.confirmState.cancelLabel }}

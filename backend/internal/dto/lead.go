@@ -16,9 +16,11 @@ type CreateLeadRequest struct {
 	Source   string `json:"source" validate:"required,oneof=HOME_POPUP BROKER CONTACT"`
 }
 
-// LeadResponse is one general enquiry as the administrator sees it.
+// LeadResponse confirms a general enquiry: the customer profile it was filed
+// on.
 type LeadResponse struct {
 	ID          uint   `json:"id"`
+	LeadID      string `json:"lead_id"`
 	Requirement string `json:"requirement"`
 	Purpose     string `json:"purpose"`
 	Budget      string `json:"budget"`
@@ -26,24 +28,7 @@ type LeadResponse struct {
 	Name        string `json:"name"`
 	Mobile      string `json:"mobile"`
 	Email       string `json:"email"`
-	Message     string `json:"message"`
 	Source      string `json:"source"`
-	Status      string `json:"status"`
-	Remarks     string `json:"remarks"`
+	Stage       string `json:"stage"`
 	CreatedAt   string `json:"created_at"`
-}
-
-// LeadListQuery filters the administrator's list of general enquiries.
-type LeadListQuery struct {
-	Page    int    `query:"page"`
-	PerPage int    `query:"per_page"`
-	Status  string `query:"status"`
-	Source  string `query:"source"`
-	Search  string `query:"q"`
-}
-
-// UpdateLeadRequest records the administrator's follow-up.
-type UpdateLeadRequest struct {
-	Status  string `json:"status" validate:"required,oneof=NEW CONTACTED CLOSED"`
-	Remarks string `json:"remarks" validate:"omitempty,max=2000"`
 }

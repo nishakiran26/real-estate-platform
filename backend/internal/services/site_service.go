@@ -58,7 +58,11 @@ type SiteService struct {
 	store    storage.Storage
 	notifier *notification.Dispatcher
 	cfg      *config.Config
+	crm      *CRMService
 }
+
+// SetCRM files each brochure request in the CRM.
+func (s *SiteService) SetCRM(crm *CRMService) { s.crm = crm }
 
 func NewSiteService(
 	site repositories.SiteRepository,
@@ -111,6 +115,17 @@ func (s *SiteService) RequestBrochureCode(ctx context.Context, propertyID uint, 
 		return nil, err
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
+	// Filed before the code is sent: the request is a lead even if the email
+	// does not arrive.
+	if s.crm != nil {
+		pid := propertyID
+		if _, err := s.crm.Capture(ctx, LeadCapture{
+			Source: models.LeadSourceBrochure, Name: req.Name, Email: email,
+			Message: "Asked for the brochure: " + doc.Name, PropertyID: &pid, Visitor: v,
+		}); err != nil {
+			logger.Log.Warn("could not file brochure request in the CRM", "error", err)
+		}
+	}
 	sent, err := s.auth.SendBrochureCode(ctx, req.Name, email, meta)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { computed } from 'vue'
 import { usePropertyStore } from '@/stores/property'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 import { AGENT_RERA_TEXT, APP_NAME } from '@/utils/site'
 
 const properties = usePropertyStore()
@@ -53,9 +54,9 @@ const cities = computed(() =>
             Buy, rent or sell homes in Pune. Every listing is reviewed by our team before it is
             published.
           </p>
-          <a class="footer-call" :href="`tel:${settings.phoneTel}`">✆ {{ settings.contactPhone }}</a>
+          <a class="footer-call" :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')">✆ {{ settings.contactPhone }}</a>
           <div v-if="settings.businessEmail" class="mt-1">
-            <a class="footer-call" :href="`mailto:${settings.businessEmail}`">✉ {{ settings.businessEmail }}</a>
+            <a class="footer-call" :href="`mailto:${settings.businessEmail}`" @click="trackContact('EMAIL')">✉ {{ settings.businessEmail }}</a>
           </div>
         </div>
 

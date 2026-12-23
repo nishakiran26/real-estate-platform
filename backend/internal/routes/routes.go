@@ -19,6 +19,7 @@ type Handlers struct {
 	Client   *handlers.ClientHandler
 	Admin    *handlers.AdminHandler
 	Lead     *handlers.LeadHandler
+	CRM      *handlers.CRMHandler
 	Site     *handlers.SiteHandler
 }
 
@@ -263,8 +264,20 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.PUT("/job-applications/:id", h.Site.UpdateApplication)
 	g.GET("/job-applications/:id/resume", h.Site.Resume)
 	g.PUT("/clients/:id/poster-type", h.Site.SetPosterType)
-	g.GET("/leads", h.Lead.List)
-	g.PUT("/leads/:id", h.Lead.Update)
+
+	// The CRM: every enquiry and contact attempt, one profile per customer.
+	crm := g.Group("/crm")
+	crm.GET("/summary", h.CRM.Summary)
+	crm.GET("/options", h.CRM.Options)
+	crm.GET("/enquiries", h.CRM.Enquiries)
+	crm.PUT("/enquiries/seen", h.CRM.MarkSeen)
+	crm.GET("/leads", h.CRM.Leads)
+	crm.POST("/leads", h.CRM.CreateLead)
+	crm.GET("/leads/:id", h.CRM.Lead)
+	crm.PUT("/leads/:id", h.CRM.UpdateLead)
+	crm.POST("/leads/:id/notes", h.CRM.AddNote)
+	crm.GET("/sheets", h.CRM.SheetStatus)
+	crm.POST("/sheets/sync", h.CRM.SyncSheets)
 
 	// Moderation: once anyone can post a flat, some listings are wrong or
 	// dishonest, and someone has to answer for them.

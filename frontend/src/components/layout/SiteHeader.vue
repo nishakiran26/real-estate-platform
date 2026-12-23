@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 
 const auth = useAuthStore()
 // The central NestSpace number, as set by the administrator.
@@ -65,7 +66,7 @@ async function logout() {
 
       <div class="actions">
         <!-- One permanent number. On a phone, tapping it opens the dialler. -->
-        <a :href="`tel:${settings.phoneTel}`" class="call-link" :title="`Call ${settings.contactPhone}`">
+        <a :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')" class="call-link" :title="`Call ${settings.contactPhone}`">
           <svg class="phone-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
           <span class="call-number">{{ settings.contactPhone }}</span>
         </a>
@@ -131,7 +132,7 @@ async function logout() {
         <RouterLink v-for="item in NAV" :key="item.label" :to="item.to">
           {{ item.label }}
         </RouterLink>
-        <a :href="`tel:${settings.phoneTel}`" class="mobile-call"><svg class="phone-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg> Call {{ settings.contactPhone }}</a>
+        <a :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')" class="mobile-call"><svg class="phone-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg> Call {{ settings.contactPhone }}</a>
         <template v-if="!auth.isAuthenticated">
           <RouterLink :to="{ name: 'login' }">Log in</RouterLink>
           <RouterLink :to="{ name: 'register' }">Create an account</RouterLink>

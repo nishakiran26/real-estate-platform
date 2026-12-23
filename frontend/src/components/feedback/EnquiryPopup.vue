@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 import { APP_NAME } from '@/utils/site'
 
 /**
@@ -103,7 +104,7 @@ onBeforeUnmount(() => {
 
           <p class="tiny muted mt-2 mb-0 call">
             Prefer to talk now? Call
-            <a :href="`tel:${settings.phoneTel}`">{{ settings.contactPhone }}</a>
+            <a :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')">{{ settings.contactPhone }}</a>
           </p>
         </div>
       </div>

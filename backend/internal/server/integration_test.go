@@ -113,7 +113,7 @@ func truncateAll(t *testing.T, db *gorm.DB) {
 		// Rental marketplace tables: omitting one leaves rows behind that
 		// collide with the fresh IDs the next test creates.
 		"rental_details", "property_visits", "property_reports", "rental_alerts",
-		"featured_properties", "properties", "notifications", "leads",
+		"featured_properties", "properties", "notifications", "lead_notes", "lead_enquiries", "leads",
 		"notification_preferences", "audit_logs", "customer_profiles", "clients",
 		"otp_requests", "refresh_tokens", "login_histories", "user_roles", "users",
 		"brochure_requests", "job_applications", "jobs", "site_settings",

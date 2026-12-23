@@ -5,6 +5,7 @@ import { usePropertyStore } from '@/stores/property'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 import ListingLabel from '@/components/property/ListingLabel.vue'
 import { PLACEHOLDER_IMAGE } from '@/utils/constants'
 import {
@@ -176,9 +177,9 @@ function toggleCompare() {
       </div>
 
       <div v-if="!compact" class="contact-row">
-        <a class="btn btn-whatsapp btn-sm" :href="whatsappHref" target="_blank" rel="noopener">WhatsApp</a>
-        <a class="btn btn-outline btn-sm" :href="`tel:${settings.phoneTel}`">Call</a>
-        <a v-if="emailHref" class="btn btn-outline btn-sm" :href="emailHref">Email</a>
+        <a class="btn btn-whatsapp btn-sm" :href="whatsappHref" @click="trackContact('WHATSAPP', property.id)" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn btn-outline btn-sm" :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL', property.id)">Call</a>
+        <a v-if="emailHref" class="btn btn-outline btn-sm" :href="emailHref" @click="trackContact('EMAIL', property.id)">Email</a>
       </div>
     </div>
   </article>

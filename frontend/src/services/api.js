@@ -200,9 +200,18 @@ export const adminApi = {
   // Verify, or correct, whether a listing account is an owner or a broker.
   setPosterType: (id, payload) => http.put(`/admin/clients/${id}/poster-type`, payload),
 
-  // General enquiries from the homepage popup, broker and contact forms.
-  leads: (params) => http.get('/admin/leads', { params }),
-  updateLead: (id, payload) => http.put(`/admin/leads/${id}`, payload),
+  // The CRM: every enquiry and contact attempt, one profile per customer.
+  crmSummary: () => http.get('/admin/crm/summary'),
+  crmOptions: () => http.get('/admin/crm/options'),
+  crmEnquiries: (params) => http.get('/admin/crm/enquiries', { params }),
+  markEnquiriesSeen: (payload) => http.put('/admin/crm/enquiries/seen', payload),
+  crmLeads: (params) => http.get('/admin/crm/leads', { params }),
+  crmLead: (id) => http.get(`/admin/crm/leads/${id}`),
+  createCrmLead: (payload) => http.post('/admin/crm/leads', payload),
+  updateCrmLead: (id, payload) => http.put(`/admin/crm/leads/${id}`, payload),
+  addCrmNote: (id, payload) => http.post(`/admin/crm/leads/${id}/notes`, payload),
+  sheetStatus: () => http.get('/admin/crm/sheets'),
+  syncSheets: (all = false) => http.post('/admin/crm/sheets/sync', null, { params: all ? { all: 1 } : {} }),
 
   // Moderation: once anyone can post a flat, some listings are wrong or
   // dishonest, and someone has to answer for them.

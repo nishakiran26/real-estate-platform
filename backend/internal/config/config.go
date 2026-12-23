@@ -48,6 +48,20 @@ type Config struct {
 		// and the mobile number is a contact detail and login identifier only.
 		MobileEnabled bool
 	}
+	// CRM covers the sales pipeline's background work.
+	CRM struct {
+		// SheetsWebhookURL is the Google Apps Script web app that writes leads
+		// to the team's Google Sheet. Empty turns the sync off.
+		SheetsWebhookURL string
+		// SheetsSecret must match the SECRET in that script, so nobody else
+		// can write to the sheet.
+		SheetsSecret string
+		// SheetName is the tab the leads are written to.
+		SheetName string
+		// WorkerIntervalSec is how often pending syncs and due follow-up
+		// reminders are processed. Zero stops the background job.
+		WorkerIntervalSec int
+	}
 	CORS struct {
 		Origins []string
 	}
@@ -134,6 +148,11 @@ func Load() *Config {
 	c.OTP.TTL = getenvInt("OTP_TTL", 300)
 	c.OTP.MaxAttempts = getenvInt("OTP_MAX_ATTEMPTS", 5)
 	c.OTP.MobileEnabled = getenvBool("OTP_MOBILE_ENABLED", false)
+
+	c.CRM.SheetsWebhookURL = getenv("GOOGLE_SHEETS_WEBHOOK_URL", "")
+	c.CRM.SheetsSecret = getenv("GOOGLE_SHEETS_SECRET", "")
+	c.CRM.SheetName = getenv("GOOGLE_SHEETS_TAB", "Leads")
+	c.CRM.WorkerIntervalSec = getenvInt("CRM_WORKER_INTERVAL_SECONDS", 60)
 
 	c.CORS.Origins = splitAndTrim(getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"))
 

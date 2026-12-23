@@ -41,6 +41,20 @@ type EngagementService struct {
 	cfg      *config.Config
 	// centralWhatsApp returns the NestSpace number every WhatsApp action uses.
 	centralWhatsApp func(context.Context) string
+	crm             *CRMService
+}
+
+// SetCRM files enquiries and contact attempts in the CRM.
+func (s *EngagementService) SetCRM(crm *CRMService) { s.crm = crm }
+
+// captureContact records a WhatsApp, Call or Email button press in the CRM.
+func (s *EngagementService) captureContact(ctx context.Context, source string, propertyID *uint, page string, v Visitor) {
+	if s.crm == nil {
+		return
+	}
+	if _, err := s.crm.Capture(ctx, LeadCapture{Source: source, PropertyID: propertyID, Page: page, Visitor: v}); err != nil {
+		logger.Log.Warn("could not record contact attempt in the CRM", "source", source, "error", err)
+	}
 }
 
 // SetCentralWhatsApp wires in the source of the central WhatsApp number.
@@ -116,9 +130,23 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 	}
 
 	s.recordEvent(ctx, models.EventInquiry, &p.ID, v, "")
-	// Every enquiry reaches the NestSpace team first; the listing account
-	// hears about it only when an administrator passes it on.
-	s.notifyAdminsOfInquiry(ctx, p, in)
+	// Every enquiry reaches the NestSpace team first, in the CRM; the listing
+	// account hears about it only when an administrator passes it on.
+	if s.crm != nil {
+		pid, iid := p.ID, in.ID
+		budget := ""
+		if in.Budget > 0 {
+			budget = formatRupees(in.Budget)
+		}
+		if _, err := s.crm.Capture(ctx, LeadCapture{
+			Source: models.LeadSourceProperty, Name: in.Name, Mobile: in.Mobile, Email: in.Email,
+			Requirement: label, Budget: budget, Message: in.Message,
+			PropertyID: &pid, InquiryID: &iid, Visitor: v,
+		}); err != nil {
+			logger.Log.Warn("could not file property enquiry in the CRM", "error", err)
+		}
+	}
+	s.emailAdminsOfInquiry(ctx, p, in)
 
 	full, err := s.engage.GetInquiry(ctx, in.ID)
 	if err != nil {
@@ -194,23 +222,11 @@ func (s *EngagementService) ShareInquiry(ctx context.Context, id uint, shared bo
 	return &resp, nil
 }
 
-// notifyAdminsOfInquiry tells every administrator about a property enquiry,
-// in the console and, when LEAD_NOTIFY_EMAIL is set, by email.
-func (s *EngagementService) notifyAdminsOfInquiry(ctx context.Context, p *models.Property, in *models.Inquiry) {
+// emailAdminsOfInquiry emails a property enquiry to LEAD_NOTIFY_EMAIL, when
+// set. The administrators are notified in the console by the CRM.
+func (s *EngagementService) emailAdminsOfInquiry(ctx context.Context, p *models.Property, in *models.Inquiry) {
 	title := "New property enquiry: " + in.Name
 	body := fmt.Sprintf("%s (%s) enquired about %s.", in.Name, in.Mobile, p.Name)
-	admins, _, err := s.users.List(ctx, repositories.UserFilter{RoleCode: "ADMIN", Limit: 50})
-	if err != nil {
-		logger.Log.Warn("could not load administrators for enquiry notification", "error", err)
-	}
-	for _, admin := range admins {
-		if err := s.accounts.CreateNotification(ctx, &models.Notification{
-			UserID: admin.ID, Type: models.NotificationTypeInApp,
-			Title: title, Message: body, Link: "/admin/inquiries",
-		}); err != nil {
-			logger.Log.Warn("could not create enquiry notification", "user_id", admin.ID, "error", err)
-		}
-	}
 	to := strings.TrimSpace(s.cfg.App.LeadEmail)
 	if to == "" {
 		return
@@ -336,6 +352,17 @@ func (s *EngagementService) TrackEvent(ctx context.Context, req dto.TrackEventRe
 		return s.RecordView(ctx, *req.PropertyID, v)
 	}
 	s.recordEvent(ctx, eventType, req.PropertyID, v, req.Metadata)
+
+	// A press of a WhatsApp, Call or Email button is a contact attempt the
+	// sales team sees in New Enquiries.
+	switch eventType {
+	case models.EventWhatsappClick:
+		s.captureContact(ctx, models.LeadSourceWhatsApp, req.PropertyID, clickPage(req.Metadata), v)
+	case models.EventPhoneClick, models.EventCallClick:
+		s.captureContact(ctx, models.LeadSourceCall, req.PropertyID, clickPage(req.Metadata), v)
+	case models.EventEmailClick:
+		s.captureContact(ctx, models.LeadSourceEmail, req.PropertyID, clickPage(req.Metadata), v)
+	}
 
 	// Mirror high-value events onto the property counters.
 	if req.PropertyID != nil && eventType == models.EventWhatsappClick {
@@ -504,6 +531,8 @@ func (s *EngagementService) WhatsAppLink(ctx context.Context, propertyID uint, c
 	if err := s.props.IncrementCounter(ctx, p.ID, "whatsapp_click_count", 1); err != nil {
 		logger.Log.Warn("could not increment whatsapp counter", "error", err)
 	}
+	pid := p.ID
+	s.captureContact(ctx, models.LeadSourceWhatsApp, &pid, "/properties/"+p.Slug, v)
 
 	return &dto.WhatsAppLinkResponse{
 		URL:     fmt.Sprintf("https://wa.me/%s?text=%s", phone, url.QueryEscape(message)),

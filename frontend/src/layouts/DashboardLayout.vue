@@ -1,8 +1,11 @@
 <script setup>
 import BrandLogo from '@/components/layout/BrandLogo.vue'
-import { computed, ref, watch } from 'vue'
+import NotificationBell from '@/components/layout/NotificationBell.vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useCrmStore } from '@/stores/crm'
+import { useUiStore } from '@/stores/ui'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -45,10 +48,11 @@ const sections = computed(() => {
         ],
       },
       {
-        label: 'Enquiries',
+        label: 'Customers & enquiries',
         items: [
-          { name: 'admin-inquiries', query: { tab: 'general' }, label: 'General enquiries', icon: '✉' },
-          { name: 'admin-inquiries', label: 'Property enquiries', icon: '✉' },
+          { name: 'admin-crm-enquiries', label: 'New enquiries', icon: '✉', badge: 'enquiries' },
+          { name: 'admin-crm', label: 'Customers (CRM)', icon: '☺', badge: 'followups' },
+          { name: 'admin-inquiries', label: 'Property enquiries', icon: '⌂' },
           { name: 'admin-brochures', label: 'Brochure downloads', icon: '📘' },
           { name: 'admin-careers', label: 'Careers', icon: '💼' },
         ],
@@ -147,6 +151,28 @@ function isCurrent(item) {
 
 watch(() => route.fullPath, () => (sidebarOpen.value = false))
 
+// Administrators see new enquiries arrive: a count in the menu, the bell, and
+// a toast when one comes in while the console is open.
+const crm = useCrmStore()
+const ui = useUiStore()
+function badgeFor(item) {
+  if (item.badge === 'enquiries') return crm.unseenEnquiries
+  if (item.badge === 'followups') return crm.followUpsDue
+  return 0
+}
+watch(
+  () => auth.isAdmin,
+  (isAdmin) => {
+    if (isAdmin) {
+      crm.start((arrived) => arrived.slice(0, 3).forEach((n) => ui.info(n.title)))
+    } else {
+      crm.stop()
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => crm.stop())
+
 async function logout() {
   await auth.logout()
   router.push({ name: 'home' })
@@ -175,6 +201,9 @@ async function logout() {
           >
             <span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>
             {{ item.label }}
+            <span v-if="badgeFor(item)" class="nav-badge" :title="item.badge === 'followups' ? 'Follow-ups due' : 'Not seen yet'">
+              {{ badgeFor(item) }}
+            </span>
           </RouterLink>
         </div>
       </nav>
@@ -195,6 +224,7 @@ async function logout() {
           ☰
         </button>
         <h2 class="page-title">{{ route.meta.title || consoleName }}</h2>
+        <NotificationBell v-if="auth.isAdmin" />
         <div class="user">
           <div class="user-meta hide-mobile">
             <strong class="small">{{ auth.displayName }}</strong>
@@ -286,6 +316,11 @@ async function logout() {
   font-weight: 600;
 }
 .nav-icon { width: 18px; text-align: center; opacity: 0.85; }
+.nav-badge {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-grid; place-items: center; background: var(--accent-600); color: var(--white);
+  font-size: 0.72rem; font-weight: 700;
+}
 
 .side-foot { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 12px; }
 

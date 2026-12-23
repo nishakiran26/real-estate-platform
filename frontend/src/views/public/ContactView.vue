@@ -2,6 +2,7 @@
 import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
 import { useSeo } from '@/composables/useSeo'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 import { APP_NAME } from '@/utils/site'
 
 const settings = useSettingsStore()
@@ -24,7 +25,7 @@ setMeta({
         provided.
       </p>
 
-      <a class="call panel" :href="`tel:${settings.phoneTel}`">
+      <a class="call panel" :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')">
         <span class="call-icon" aria-hidden="true">📞</span>
         <span>
           <span class="tiny muted">Call</span><br />
@@ -34,7 +35,7 @@ setMeta({
 
       <p class="mt-2 mb-0"><strong>Service area:</strong> {{ settings.serviceArea }}</p>
       <p v-if="settings.businessEmail" class="mt-1 mb-0">
-        <strong>Email:</strong> <a :href="`mailto:${settings.businessEmail}`">{{ settings.businessEmail }}</a>
+        <strong>Email:</strong> <a :href="`mailto:${settings.businessEmail}`" @click="trackContact('EMAIL')">{{ settings.businessEmail }}</a>
       </p>
 
       <p class="small muted mt-2">

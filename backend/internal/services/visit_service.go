@@ -29,7 +29,11 @@ type VisitService struct {
 	engage   repositories.EngagementRepository
 	notifier *notification.Dispatcher
 	cfg      *config.Config
+	crm      *CRMService
 }
+
+// SetCRM files each visit request in the CRM.
+func (s *VisitService) SetCRM(crm *CRMService) { s.crm = crm }
 
 func NewVisitService(
 	visits repositories.VisitRepository,
@@ -106,6 +110,19 @@ func (s *VisitService) Request(ctx context.Context, req dto.CreateVisitRequest, 
 
 	s.recordVisitEvent(ctx, p.ID, v)
 	s.notifyOwner(ctx, p, visit)
+	if s.crm != nil {
+		pid := p.ID
+		note := fmt.Sprintf("Site visit requested for %s (%s).", visitDate.Format("02 Jan 2006"), humanizeEnum(slot))
+		if m := strings.TrimSpace(req.Message); m != "" {
+			note += " " + m
+		}
+		if _, err := s.crm.Capture(ctx, LeadCapture{
+			Source: models.LeadSourceVisit, Name: visit.Name, Mobile: visit.Mobile, Email: visit.Email,
+			Message: note, PropertyID: &pid, Visitor: v,
+		}); err != nil {
+			logger.Log.Warn("could not file visit request in the CRM", "error", err)
+		}
+	}
 
 	resp := toVisitResponse(visit, true)
 	return &resp, nil

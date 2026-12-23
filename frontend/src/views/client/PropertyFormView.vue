@@ -138,8 +138,8 @@ const canEdit = computed(
   () => !property.value || ['DRAFT', 'REJECTED', 'APPROVED', 'PUBLISHED'].includes(property.value.property_status),
 )
 
-function addConfiguration() {
-  configurations.value.push({
+function blankConfiguration() {
+  return {
     name: '',
     carpet_area: 0,
     built_up_area: 0,
@@ -152,11 +152,91 @@ function addConfiguration() {
     max_price: 0,
     availability: 'AVAILABLE',
     number_of_units: 0,
+  }
+}
+
+function addConfiguration() {
+  configurations.value.push(blankConfiguration())
+}
+
+// "2 BHK – 600, 700 and 800 sq.ft.": another size of the same configuration
+// is one click, with the name already filled in.
+function duplicateConfiguration(index) {
+  const base = configurations.value[index]
+  configurations.value.splice(index + 1, 0, {
+    ...blankConfiguration(),
+    name: base.name,
+    availability: base.availability,
+    bathrooms: base.bathrooms,
+    balconies: base.balconies,
   })
 }
 
 function removeConfiguration(index) {
   configurations.value.splice(index, 1)
+}
+
+/** "2 BHK" has two bedrooms; a project row does not ask for them. */
+function bedroomsFrom(name) {
+  const match = /^(\d+)/.exec(String(name || '').trim())
+  return match ? Number(match[1]) : 0
+}
+
+// Every configuration row is checked before anything is sent, so all of
+// them are saved together or the person is told exactly which row to fix.
+function configurationProblem() {
+  if (isRent.value) return ''
+  for (const [i, c] of configurations.value.entries()) {
+    const row = configurations.value.length > 1 ? ` in row ${i + 1}` : ''
+    if (!String(c.name || '').trim()) return `Choose the configuration${row}`
+    if (showRera.value && !(Number(c.carpet_area) > 0)) return `Enter the carpet area${row} (${c.name})`
+    if (!(Number(c.price) > 0)) return `Enter the price${row} (${c.name})`
+  }
+  return ''
+}
+
+function configurationSummary() {
+  if (isRent.value) return ''
+  return configurations.value
+    .map((c) => [c.name, Number(c.carpet_area) > 0 ? `${c.carpet_area} sq.ft.` : '', formatPrice(Number(c.price) || 0)]
+      .filter(Boolean).join(' – '))
+    .join('\n')
+}
+
+// Photos and documents picked before the listing's first save wait here and
+// are uploaded straight after it, so a new listing goes in one submission.
+const pendingFiles = ref([])
+function queueFile(event, kind, type) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  const label = (kind === 'media' ? MEDIA_TYPES : DOC_TYPES).find((t) => t.value === type)?.label || type
+  pendingFiles.value.push({
+    id: `${Date.now()}-${Math.random()}`, file, kind, type, label,
+    preview: kind === 'media' ? URL.createObjectURL(file) : '',
+  })
+}
+function unqueueFile(item) {
+  if (item.preview) URL.revokeObjectURL(item.preview)
+  pendingFiles.value = pendingFiles.value.filter((p) => p.id !== item.id)
+}
+async function uploadPending(id) {
+  if (!pendingFiles.value.length) return true
+  uploading.value = true
+  let allDone = true
+  for (const item of [...pendingFiles.value]) {
+    try {
+      if (item.kind === 'media') await clientApi.uploadMedia(id, item.file, item.type)
+      else await clientApi.uploadDocument(id, item.file, item.type, item.file.name)
+      unqueueFile(item)
+    } catch (err) {
+      allDone = false
+      ui.error(`${item.file.name}: ${err.message}`)
+    }
+  }
+  uploading.value = false
+  await loadMedia(id)
+  return allDone
 }
 
 function toggleAmenity(id) {
@@ -189,6 +269,7 @@ function buildPayload() {
       min_price: Number(config.min_price) || 0,
       max_price: Number(config.max_price) || 0,
       number_of_units: Number(config.number_of_units) || 0,
+      bedrooms: showRera.value ? bedroomsFrom(config.name) || Number(config.bedrooms) || 0 : Number(config.bedrooms) || 0,
     })),
     amenity_ids: amenityIds.value,
     rera: showRera.value && rera.registration_number ? { ...rera } : null,
@@ -211,23 +292,32 @@ function buildPayload() {
 }
 
 async function save({ silent = false } = {}) {
+  const problem = configurationProblem()
+  if (problem) {
+    step.value = 'configurations'
+    ui.error(problem)
+    return null
+  }
   saving.value = true
   error.value = ''
   fieldErrors.value = {}
+  const creating = !isEdit.value
   try {
     const payload = buildPayload()
-    if (isEdit.value) delete payload.purpose
-    const res = isEdit.value
-      ? await clientApi.updateProperty(propertyId.value, payload)
-      : await clientApi.createProperty(payload)
+    if (!creating) delete payload.purpose
+    const res = creating
+      ? await clientApi.createProperty(payload)
+      : await clientApi.updateProperty(propertyId.value, payload)
 
     property.value = res.data
-    if (!silent) ui.success(isEdit.value ? 'Changes saved' : 'Draft created')
+    // Photos chosen before the first save are attached now.
+    const uploaded = await uploadPending(res.data.id)
+    if (!silent) ui.success(creating ? 'Draft saved' : 'Changes saved')
 
-    // A new listing needs an id before photos can be attached to it.
-    if (!isEdit.value) {
+    if (creating) {
       router.replace({ name: 'client-property-edit', params: { id: res.data.id } })
     }
+    if (!uploaded) return null
     return res.data
   } catch (err) {
     error.value = err.message
@@ -245,27 +335,36 @@ async function submitForReview() {
     ui.error('Please state your brokerage before submitting. Brokers must disclose it.')
     return
   }
-  const saved = await save({ silent: true })
-  if (!saved) return
+  const problem = configurationProblem()
+  if (problem) {
+    step.value = 'configurations'
+    ui.error(problem)
+    return
+  }
 
+  // One confirmation, covering every configuration, then one submission:
+  // the listing, its configurations and any photos picked are saved together.
+  const summary = configurationSummary()
   const confirmed = await ui.confirm(
     auth.isAdmin
       ? {
           title: 'Publish this listing?',
-          message: 'It will be visible to everyone straight away.',
+          message: `It will be visible to everyone straight away.${summary ? `\n\n${summary}` : ''}`,
           confirmLabel: 'Publish',
         }
       : {
           title: 'Submit for review?',
-          message:
-            'Our team checks every listing before it is published. You will be notified when it is approved, or told what to fix.',
+          message: `Our team checks every listing before it is published. You will be notified when it is approved, or told what to fix.${summary ? `\n\n${summary}` : ''}`,
           confirmLabel: 'Submit for review',
         },
   )
   if (!confirmed) return
 
+  const saved = await save({ silent: true })
+  if (!saved) return
+
   try {
-    await clientApi.submitProperty(propertyId.value)
+    await clientApi.submitProperty(saved.id)
     ui.success(auth.isAdmin ? 'Published' : 'Submitted for review')
     router.push(listRoute.value)
   } catch (err) {
@@ -325,11 +424,11 @@ async function deleteDocument(item) {
   await loadMedia()
 }
 
-async function loadMedia() {
-  if (!propertyId.value) return
+async function loadMedia(id = propertyId.value) {
+  if (!id) return
   const [m, d] = await Promise.all([
-    clientApi.media(propertyId.value).catch(() => ({ data: [] })),
-    clientApi.documents(propertyId.value).catch(() => ({ data: [] })),
+    clientApi.media(id).catch(() => ({ data: [] })),
+    clientApi.documents(id).catch(() => ({ data: [] })),
   ])
   media.value = m.data || []
   documents.value = d.data || []
@@ -430,7 +529,7 @@ onMounted(async () => {
           {{ saving ? 'Saving…' : isEdit ? 'Save' : 'Save draft' }}
         </button>
         <button
-          v-if="isEdit && !['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
+          v-if="!['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
           class="btn btn-primary"
           :disabled="saving"
           @click="submitForReview"
@@ -725,8 +824,8 @@ onMounted(async () => {
 
       <div class="panel-head">
         <h4>{{ isRent ? 'The unit' : showRera ? 'Unit configurations' : 'Size and price' }}</h4>
-        <button v-if="showRera" class="btn btn-outline btn-sm" @click="addConfiguration">
-          Add configuration
+        <button v-if="showRera" class="btn btn-outline btn-sm" type="button" @click="addConfiguration">
+          + Add configuration
         </button>
       </div>
       <p class="muted small">
@@ -737,71 +836,132 @@ onMounted(async () => {
         <template v-else>Choose the configuration and give the asking price.</template>
       </p>
 
-      <div v-for="(config, index) in configurations" :key="index" class="config card card-pad">
-        <div class="row-between mb-1">
-          <strong>{{ configurations.length > 1 ? `Configuration ${index + 1}` : 'Details' }}</strong>
-          <button
-            v-if="configurations.length > 1"
-            class="btn btn-ghost btn-sm"
-            @click="removeConfiguration(index)"
-          >
-            Remove
-          </button>
+      <!-- A project lists every configuration and size in one table, saved together. -->
+      <template v-if="showRera">
+        <div class="config-table">
+          <div class="config-row config-head" aria-hidden="true">
+            <span>Configuration *</span><span>Carpet area (sq.ft.) *</span><span>Price (₹) *</span>
+            <span>Super built-up (sq.ft.)</span><span>Units available</span><span>Availability</span><span></span>
+          </div>
+          <div v-for="(config, index) in configurations" :key="index" class="config-row">
+            <label class="cell">
+              <span class="cell-label">Configuration *</span>
+              <input v-model="config.name" class="input" list="config-options" placeholder="2 BHK" required />
+            </label>
+            <label class="cell">
+              <span class="cell-label">Carpet area (sq.ft.) *</span>
+              <input v-model="config.carpet_area" class="input" type="number" min="0" placeholder="650" required />
+            </label>
+            <label class="cell">
+              <span class="cell-label">Price (₹) *</span>
+              <input v-model="config.price" class="input" type="number" min="0" placeholder="6500000" required />
+              <span v-if="Number(config.price) > 0" class="tiny muted">{{ formatPrice(Number(config.price)) }}</span>
+            </label>
+            <label class="cell">
+              <span class="cell-label">Super built-up (sq.ft.)</span>
+              <input v-model="config.super_built_up_area" class="input" type="number" min="0" placeholder="Optional" />
+            </label>
+            <label class="cell">
+              <span class="cell-label">Units available</span>
+              <input v-model="config.number_of_units" class="input" type="number" min="0" placeholder="Optional" />
+            </label>
+            <label class="cell">
+              <span class="cell-label">Availability</span>
+              <select v-model="config.availability" class="select">
+                <option value="AVAILABLE">Available</option>
+                <option value="COMING_SOON">Coming soon</option>
+                <option value="SOLD_OUT">Sold out</option>
+              </select>
+            </label>
+            <div class="cell actions">
+              <button class="btn btn-ghost btn-sm" type="button" :title="'Add another size of ' + (config.name || 'this configuration')" @click="duplicateConfiguration(index)">
+                + Size
+              </button>
+              <button v-if="configurations.length > 1" class="btn btn-ghost btn-sm danger" type="button" @click="removeConfiguration(index)">
+                Remove
+              </button>
+            </div>
+          </div>
         </div>
+        <datalist id="config-options">
+          <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option" />
+        </datalist>
+        <div class="row-wrap mt-1">
+          <button class="btn btn-outline btn-sm" type="button" @click="addConfiguration">+ Add configuration</button>
+          <span class="tiny muted">
+            Use “+ Size” for another carpet area of the same configuration, e.g. 2 BHK at 600, 700 and 800 sq.ft.
+            Super built-up area and units available are optional. Everything is saved together.
+          </span>
+        </div>
+      </template>
 
-        <div class="form-grid">
-          <label class="field">
-            <span class="label">Configuration <span class="req">*</span></span>
-            <input v-if="showRera" v-model="config.name" class="input" placeholder="2 BHK" required />
-            <select v-else v-model="config.name" class="select" required>
-              <option value="" disabled>Select</option>
-              <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
-              <!-- A listing posted before the fixed list keeps its old name. -->
-              <option v-if="config.name && !CONFIGURATION_OPTIONS.includes(config.name)" :value="config.name">{{ config.name }}</option>
-            </select>
-          </label>
-          <label v-if="!isRent" class="field">
-            <span class="label">Price (₹) <span class="req">*</span></span>
-            <input v-model="config.price" class="input" type="number" min="0" required />
-          </label>
-          <label class="field">
-            <span class="label">Carpet area (sq.ft.)</span>
-            <input v-model="config.carpet_area" class="input" type="number" min="0" />
-          </label>
-          <label class="field">
-            <span class="label">Built-up area (sq.ft.)</span>
-            <input v-model="config.built_up_area" class="input" type="number" min="0" />
-          </label>
-          <label class="field">
-            <span class="label">Super built-up (sq.ft.)</span>
-            <input v-model="config.super_built_up_area" class="input" type="number" min="0" />
-          </label>
-          <label class="field">
-            <span class="label">Bedrooms</span>
-            <input v-model="config.bedrooms" class="input" type="number" min="0" max="20" />
-          </label>
-          <label class="field">
-            <span class="label">Bathrooms</span>
-            <input v-model="config.bathrooms" class="input" type="number" min="0" max="20" />
-          </label>
-          <label class="field">
-            <span class="label">Balconies</span>
-            <input v-model="config.balconies" class="input" type="number" min="0" max="20" />
-          </label>
-          <label v-if="showRera" class="field">
-            <span class="label">Units available</span>
-            <input v-model="config.number_of_units" class="input" type="number" min="0" />
-          </label>
-          <label v-if="!isRent" class="field">
-            <span class="label">Availability</span>
-            <select v-model="config.availability" class="select">
-              <option value="AVAILABLE">Available</option>
-              <option value="COMING_SOON">Coming soon</option>
-              <option value="SOLD_OUT">Sold out</option>
-            </select>
-          </label>
+      <template v-else>
+        <div v-for="(config, index) in configurations" :key="index" class="config card card-pad">
+          <div class="row-between mb-1">
+            <strong>{{ configurations.length > 1 ? `Configuration ${index + 1}` : 'Details' }}</strong>
+            <button
+              v-if="configurations.length > 1"
+              class="btn btn-ghost btn-sm"
+              @click="removeConfiguration(index)"
+            >
+              Remove
+            </button>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span class="label">Configuration <span class="req">*</span></span>
+              <input v-if="showRera" v-model="config.name" class="input" placeholder="2 BHK" required />
+              <select v-else v-model="config.name" class="select" required>
+                <option value="" disabled>Select</option>
+                <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
+                <!-- A listing posted before the fixed list keeps its old name. -->
+                <option v-if="config.name && !CONFIGURATION_OPTIONS.includes(config.name)" :value="config.name">{{ config.name }}</option>
+              </select>
+            </label>
+            <label v-if="!isRent" class="field">
+              <span class="label">Price (₹) <span class="req">*</span></span>
+              <input v-model="config.price" class="input" type="number" min="0" required />
+            </label>
+            <label class="field">
+              <span class="label">Carpet area (sq.ft.)</span>
+              <input v-model="config.carpet_area" class="input" type="number" min="0" />
+            </label>
+            <label class="field">
+              <span class="label">Built-up area (sq.ft.)</span>
+              <input v-model="config.built_up_area" class="input" type="number" min="0" />
+            </label>
+            <label class="field">
+              <span class="label">Super built-up (sq.ft.)</span>
+              <input v-model="config.super_built_up_area" class="input" type="number" min="0" />
+            </label>
+            <label class="field">
+              <span class="label">Bedrooms</span>
+              <input v-model="config.bedrooms" class="input" type="number" min="0" max="20" />
+            </label>
+            <label class="field">
+              <span class="label">Bathrooms</span>
+              <input v-model="config.bathrooms" class="input" type="number" min="0" max="20" />
+            </label>
+            <label class="field">
+              <span class="label">Balconies</span>
+              <input v-model="config.balconies" class="input" type="number" min="0" max="20" />
+            </label>
+            <label v-if="showRera" class="field">
+              <span class="label">Units available</span>
+              <input v-model="config.number_of_units" class="input" type="number" min="0" />
+            </label>
+            <label v-if="!isRent" class="field">
+              <span class="label">Availability</span>
+              <select v-model="config.availability" class="select">
+                <option value="AVAILABLE">Available</option>
+                <option value="COMING_SOON">Coming soon</option>
+                <option value="SOLD_OUT">Sold out</option>
+              </select>
+            </label>
+          </div>
         </div>
-      </div>
+      </template>
     </section>
 
     <!-- RERA -------------------------------------------------------------- -->
@@ -853,11 +1013,45 @@ onMounted(async () => {
 
     <!-- Media ------------------------------------------------------------- -->
     <section v-show="step === 'media'" class="panel">
-      <div v-if="!isEdit" class="alert alert-info">
-        Save the draft first — photos are attached to a saved listing.
+      <template v-if="!isEdit">
+        <p class="small muted">
+          Choose photos and documents now. They are uploaded when you save or submit the listing.
+        </p>
+        <div class="panel-head"><h4>Photos</h4></div>
+        <div class="uploaders">
+          <label v-for="type in MEDIA_TYPES" :key="type.value" class="uploader">
+            <input type="file" accept="image/jpeg,image/png,image/webp" @change="queueFile($event, 'media', type.value)" />
+            <span class="uploader-icon" aria-hidden="true">＋</span>
+            <span class="tiny">{{ type.label }}</span>
+          </label>
+        </div>
+        <p class="tiny muted">JPG, PNG or WEBP up to 5 MB each.</p>
+        <div class="panel-head mt-2"><h4>Documents</h4></div>
+        <div class="uploaders">
+          <label v-for="type in DOC_TYPES" :key="type.value" class="uploader">
+            <input type="file" accept="application/pdf" @change="queueFile($event, 'doc', type.value)" />
+            <span class="uploader-icon" aria-hidden="true">＋</span>
+            <span class="tiny">{{ type.label }}</span>
+          </label>
+        </div>
+        <p class="tiny muted">PDF up to 20 MB each.</p>
+      </template>
+
+      <div v-if="pendingFiles.length" class="mt-2">
+        <div class="panel-head"><h4>Waiting to upload ({{ pendingFiles.length }})</h4></div>
+        <ul class="pending">
+          <li v-for="item in pendingFiles" :key="item.id">
+            <img v-if="item.preview" :src="item.preview" alt="" />
+            <span class="grow small">{{ item.file.name }} <span class="tiny muted">· {{ item.label }}</span></span>
+            <button class="btn btn-ghost btn-sm danger" type="button" @click="unqueueFile(item)">Remove</button>
+          </li>
+        </ul>
+        <button v-if="isEdit" class="btn btn-outline btn-sm" :disabled="uploading" @click="uploadPending(propertyId)">
+          Retry upload
+        </button>
       </div>
 
-      <template v-else>
+      <template v-if="isEdit">
         <div class="panel-head">
           <h4>Photos</h4>
           <span v-if="uploading" class="tiny muted">Uploading…</span>
@@ -948,7 +1142,7 @@ onMounted(async () => {
       <p v-if="!auth.isAdmin" class="small muted mt-3 mb-0">
         After you submit, our team reviews the listing. It becomes visible to others once approved.
       </p>
-      <button class="btn btn-primary mt-2" :disabled="!isEdit || saving" @click="submitForReview">
+      <button class="btn btn-primary mt-2" :disabled="saving || uploading" @click="submitForReview">
         {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
       </button>
     </section>
@@ -986,6 +1180,23 @@ onMounted(async () => {
 .amenity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; }
 
 .config { margin-bottom: 14px; background: var(--ink-50); }
+.config-table { display: flex; flex-direction: column; gap: 8px; }
+.config-row {
+  display: grid; grid-template-columns: 1.1fr 1fr 1.2fr 1fr 0.8fr 1fr auto; gap: 8px; align-items: start;
+  padding: 10px; border-radius: var(--radius); background: var(--ink-50);
+}
+.config-head { background: none; padding: 0 10px; font-size: 0.74rem; font-weight: 700; color: var(--ink-600); text-transform: uppercase; letter-spacing: 0.02em; }
+.cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cell-label { display: none; font-size: 0.76rem; font-weight: 600; color: var(--ink-600); }
+.cell.actions { flex-direction: row; gap: 4px; align-items: center; }
+.pending { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pending li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--ink-100); border-radius: var(--radius); }
+.pending img { width: 48px; height: 36px; object-fit: cover; border-radius: 4px; }
+@media (max-width: 900px) {
+  .config-head { display: none; }
+  .config-row { grid-template-columns: 1fr 1fr; }
+  .cell-label { display: block; }
+}
 
 .uploaders { display: flex; gap: 10px; flex-wrap: wrap; }
 .uploader {

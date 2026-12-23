@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import GeneralEnquiries from '@/views/admin/GeneralEnquiries.vue'
 import { adminApi } from '@/services/api'
 import { useUiStore } from '@/stores/ui'
 import { INQUIRY_STATUS_VARIANT } from '@/utils/constants'
@@ -39,13 +38,9 @@ async function setStatus(lead, status) {
     ui.error(err.message)
   }
 }
-// General enquiries come from the site forms; property enquiries are about a
-// particular listing. The tab is in the URL so the menu can link to each.
+// General enquiries moved into the CRM; an old link still lands there.
 const tab = computed(() => (route.query.tab === 'general' ? 'general' : 'property'))
-function setTab(next) {
-  router.replace({ query: { ...route.query, tab: next === 'general' ? 'general' : undefined } })
-  if (next !== 'general') load(1)
-}
+if (tab.value === 'general') router.replace({ name: 'admin-crm-enquiries' })
 
 const items = ref([])
 const meta = ref(null)
@@ -82,23 +77,16 @@ onMounted(() => {
   <div>
     <div class="section-head">
       <div>
-        <h2>Enquiries</h2>
+        <h2>Property enquiries</h2>
         <p v-if="tab === 'property'">{{ meta?.total || 0 }} enquiry(ies) about listings</p>
       </div>
     </div>
 
-    <div class="tabs mb-2" role="tablist">
-      <button class="tab" :class="{ active: tab === 'general' }" role="tab" @click="setTab('general')">
-        General enquiries
-      </button>
-      <button class="tab" :class="{ active: tab === 'property' }" role="tab" @click="setTab('property')">
-        Property enquiries
-      </button>
-    </div>
+    <p class="small muted mb-2">
+      Enquiries about one listing, which you can pass on to its lister. Every enquiry is also on the
+      customer's profile in <RouterLink :to="{ name: 'admin-crm' }">Customers</RouterLink>.
+    </p>
 
-    <GeneralEnquiries v-if="tab === 'general'" />
-
-    <template v-else>
     <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
     <div class="toolbar panel">
@@ -173,7 +161,6 @@ onMounted(() => {
     </div>
 
     <PaginationBar :meta="meta" @change="load" />
-    </template>
   </div>
 </template>
 

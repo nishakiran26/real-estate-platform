@@ -298,6 +298,25 @@ const routes = [
         component: () => import('@/views/admin/ClientsView.vue'),
         meta: { title: 'Builder management' },
       },
+      // The CRM: every enquiry, one profile per customer.
+      {
+        path: 'crm',
+        name: 'admin-crm',
+        component: () => import('@/views/admin/crm/CrmLeadsView.vue'),
+        meta: { title: 'Customers (CRM)' },
+      },
+      {
+        path: 'crm/enquiries',
+        name: 'admin-crm-enquiries',
+        component: () => import('@/views/admin/crm/NewEnquiriesView.vue'),
+        meta: { title: 'New enquiries' },
+      },
+      {
+        path: 'crm/leads/:id',
+        name: 'admin-crm-lead',
+        component: () => import('@/views/admin/crm/CrmLeadView.vue'),
+        meta: { title: 'Customer profile' },
+      },
       {
         path: 'inquiries',
         name: 'admin-inquiries',

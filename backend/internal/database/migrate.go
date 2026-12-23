@@ -45,6 +45,8 @@ func AllModels() []any {
 		&models.HomeBanner{},
 		&models.StaticPage{},
 		&models.Lead{},
+		&models.LeadEnquiry{},
+		&models.LeadNote{},
 		&models.BrochureRequest{},
 		&models.Job{},
 		&models.JobApplication{},
@@ -61,6 +63,7 @@ func AutoMigrate(db *gorm.DB) error {
 	firstLiveCities := m.HasTable(&models.City{}) && !m.HasColumn(&models.City{}, "IsLive")
 	firstProjects := m.HasTable(&models.Property{}) && !m.HasColumn(&models.Property{}, "IsProject")
 	firstLeadRouting := m.HasTable(&models.Inquiry{}) && !m.HasColumn(&models.Inquiry{}, "SharedWithClient")
+	firstCRM := m.HasTable(&models.Lead{}) && !m.HasColumn(&models.Lead{}, "Version")
 
 	if err := db.AutoMigrate(AllModels()...); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
@@ -92,6 +95,12 @@ func AutoMigrate(db *gorm.DB) error {
 		}
 	}
 
+	if firstCRM {
+		if err := moveLeadsIntoCRM(db); err != nil {
+			return err
+		}
+	}
+
 	// Owner and broker listing titles are shown in capitals. Saving does this
 	// for new listings; this brings older ones into line. Harmless once done.
 	if err := db.Exec(`UPDATE properties SET name = UPPER(name)
@@ -106,6 +115,26 @@ func AutoMigrate(db *gorm.DB) error {
 		return fmt.Errorf("rename page titles: %w", err)
 	}
 	return createCompositeIndexes(db)
+}
+
+// moveLeadsIntoCRM brings general enquiries saved before the CRM onto its
+// pipeline: NEW becomes New Lead, CLOSED becomes Deal Closed with a note of
+// why, and each lead's first enquiry date and property type are filled in.
+// Their enquiry records and the property enquiries are copied in by the CRM
+// job when the server starts.
+func moveLeadsIntoCRM(db *gorm.DB) error {
+	steps := []string{
+		"UPDATE leads SET status = 'NEW_LEAD' WHERE status = 'NEW'",
+		"UPDATE leads SET status = 'DEAL_CLOSED', sub_status = 'Closed before the CRM' WHERE status = 'CLOSED'",
+		"UPDATE leads SET property_type = requirement WHERE property_type = '' OR property_type IS NULL",
+		"UPDATE leads SET last_enquiry_at = created_at WHERE last_enquiry_at IS NULL",
+	}
+	for _, statement := range steps {
+		if err := db.Exec(statement).Error; err != nil {
+			return fmt.Errorf("move leads into the CRM: %w", err)
+		}
+	}
+	return nil
 }
 
 // makeEmailOptional lets users.email hold NULL. AutoMigrate does not reliably
@@ -160,6 +189,8 @@ var compositeIndexes = []struct{ name, statement string }{
 	{"idx_visits_client_status", "CREATE INDEX idx_visits_client_status ON property_visits (client_id, status, requested_at)"},
 	{"idx_reports_status", "CREATE INDEX idx_reports_status ON property_reports (status, created_at)"},
 	{"idx_inquiries_lead_type", "CREATE INDEX idx_inquiries_lead_type ON inquiries (client_id, lead_type, created_at)"},
+	{"idx_lead_enquiries_click", "CREATE INDEX idx_lead_enquiries_click ON lead_enquiries (session_id, source, created_at)"},
+	{"idx_lead_notes_lead", "CREATE INDEX idx_lead_notes_lead ON lead_notes (lead_id, created_at)"},
 }
 
 // createCompositeIndexes adds each index if it is missing. Creating an index

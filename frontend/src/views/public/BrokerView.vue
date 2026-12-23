@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSeo } from '@/composables/useSeo'
 import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
 import { APP_NAME } from '@/utils/site'
 
 /**
@@ -96,7 +97,7 @@ const benefits = [
         <h3>Talk to our team</h3>
         <p class="muted small">
           Want to partner with us or list many properties? Leave your number, or call
-          <a :href="`tel:${settings.phoneTel}`"><strong>{{ settings.contactPhone }}</strong></a>.
+          <a :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL')"><strong>{{ settings.contactPhone }}</strong></a>.
         </p>
         <EnquiryForm source="BROKER" with-message submit-label="Submit" />
       </aside>
