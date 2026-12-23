@@ -43,6 +43,10 @@ type Config struct {
 	OTP struct {
 		TTL         int // seconds
 		MaxAttempts int
+		// MobileEnabled switches SMS codes on. It stays off until an SMS
+		// provider is bought and approved; until then every code goes by email
+		// and the mobile number is a contact detail and login identifier only.
+		MobileEnabled bool
 	}
 	CORS struct {
 		Origins []string
@@ -76,6 +80,9 @@ type Config struct {
 		// ListingDays is how long a new rental stays live before the owner must
 		// renew it. Sale listings never expire.
 		ListingDays int
+		// ResaleListingDays is the same for an owner's or broker's sale
+		// listing. Builder projects never expire.
+		ResaleListingDays int
 		// SweepIntervalHours is how often stale rentals are retired and owners
 		// warned. Zero switches the background sweep off, leaving the manual
 		// administrator trigger as the only way to run it.
@@ -126,6 +133,7 @@ func Load() *Config {
 
 	c.OTP.TTL = getenvInt("OTP_TTL", 300)
 	c.OTP.MaxAttempts = getenvInt("OTP_MAX_ATTEMPTS", 5)
+	c.OTP.MobileEnabled = getenvBool("OTP_MOBILE_ENABLED", false)
 
 	c.CORS.Origins = splitAndTrim(getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"))
 
@@ -158,6 +166,7 @@ func Load() *Config {
 	c.RateLimit.PublicPerMinute = getenvInt("RATE_LIMIT_PUBLIC", 120)
 
 	c.Rental.ListingDays = getenvInt("RENTAL_LISTING_DAYS", 60)
+	c.Rental.ResaleListingDays = getenvInt("RESALE_LISTING_DAYS", 90)
 	c.Rental.SweepIntervalHours = getenvInt("RENTAL_SWEEP_INTERVAL_HOURS", 6)
 
 	c.Seed.AdminEmail = getenv("ADMIN_EMAIL", "admin@reraproperties.local")

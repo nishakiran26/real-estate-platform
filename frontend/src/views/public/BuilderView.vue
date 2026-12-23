@@ -51,9 +51,6 @@ onMounted(async () => {
           <div class="row-wrap tiny muted">
             <span>{{ builder.total_properties }} project(s) listed</span>
             <span v-if="builder.rera_reg_no">RERA {{ builder.rera_reg_no }}</span>
-            <a v-if="builder.website" :href="builder.website" target="_blank" rel="noopener">
-              Visit website
-            </a>
           </div>
         </div>
       </header>

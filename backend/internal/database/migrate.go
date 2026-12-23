@@ -45,6 +45,10 @@ func AllModels() []any {
 		&models.HomeBanner{},
 		&models.StaticPage{},
 		&models.Lead{},
+		&models.BrochureRequest{},
+		&models.Job{},
+		&models.JobApplication{},
+		&models.SiteSetting{},
 	}
 }
 
@@ -56,6 +60,7 @@ func AutoMigrate(db *gorm.DB) error {
 	m := db.Migrator()
 	firstLiveCities := m.HasTable(&models.City{}) && !m.HasColumn(&models.City{}, "IsLive")
 	firstProjects := m.HasTable(&models.Property{}) && !m.HasColumn(&models.Property{}, "IsProject")
+	firstLeadRouting := m.HasTable(&models.Inquiry{}) && !m.HasColumn(&models.Inquiry{}, "SharedWithClient")
 
 	if err := db.AutoMigrate(AllModels()...); err != nil {
 		return fmt.Errorf("auto migrate: %w", err)
@@ -77,6 +82,21 @@ func AutoMigrate(db *gorm.DB) error {
 			AND client_id IN (SELECT id FROM clients WHERE profile_type = 'BUILDER')`).Error; err != nil {
 			return fmt.Errorf("flag existing projects: %w", err)
 		}
+	}
+
+	if firstLeadRouting {
+		// Enquiries now reach the administrators first and are passed on by
+		// choice. Ones a lister has already seen stay visible to them.
+		if err := db.Exec("UPDATE inquiries SET shared_with_client = 1").Error; err != nil {
+			return fmt.Errorf("keep existing enquiries visible: %w", err)
+		}
+	}
+
+	// Owner and broker listing titles are shown in capitals. Saving does this
+	// for new listings; this brings older ones into line. Harmless once done.
+	if err := db.Exec(`UPDATE properties SET name = UPPER(name)
+		WHERE is_project = 0 AND BINARY name <> BINARY UPPER(name)`).Error; err != nil {
+		return fmt.Errorf("capitalise listing titles: %w", err)
 	}
 
 	// The site was renamed to NestSpace; page titles seeded under the old name

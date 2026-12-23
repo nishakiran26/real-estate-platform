@@ -6,7 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
 import { useUiStore } from '@/stores/ui'
 import { DOC_TYPES, MEDIA_TYPES, STATUS_VARIANT } from '@/utils/constants'
-import { formatDate, humanise } from '@/utils/format'
+import { formatDate, formatPrice, humanise } from '@/utils/format'
+import { CONFIGURATION_OPTIONS } from '@/utils/site'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +31,8 @@ const showRera = computed(() => auth.isAdmin && isProject.value && !isRent.value
 const rental = reactive({
   monthly_rent: '',
   security_deposit: '',
+  // The deposit is asked as months of rent; the total is worked out.
+  deposit_months: 3,
   maintenance_amount: '',
   maintenance_included: false,
   available_from: '',
@@ -57,8 +60,34 @@ const listRoute = computed(() =>
   auth.isAdmin ? { name: 'admin-properties' } : { name: 'client-properties' },
 )
 
+// Who is posting: a broker must state the brokerage; an owner need not.
+const posterType = ref('')
+const isBroker = computed(() => posterType.value === 'AGENT')
+
+// Project status tags (admin only). Contradictory pairs need the override.
+const constructionTags = ref([])
+const tagsOverride = ref(false)
+const TAG_CONFLICTS = [
+  ['UPCOMING', 'UNDER_CONSTRUCTION'], ['UPCOMING', 'READY_TO_MOVE'], ['UPCOMING', 'SOLD_OUT'],
+  ['UNDER_CONSTRUCTION', 'READY_TO_MOVE'],
+]
+const tagConflict = computed(() => {
+  const all = new Set([form.construction_status, ...constructionTags.value])
+  const pair = TAG_CONFLICTS.find(([a, b]) => all.has(a) && all.has(b))
+  return pair ? `${humanise(pair[0])} and ${humanise(pair[1])} contradict each other.` : ''
+})
+function toggleTag(value) {
+  constructionTags.value = constructionTags.value.includes(value)
+    ? constructionTags.value.filter((t) => t !== value)
+    : [...constructionTags.value, value]
+}
+
+// "₹25,000 × 3 months = ₹75,000"
+const depositTotal = computed(() => (Number(rental.monthly_rent) || 0) * (Number(rental.deposit_months) || 0))
+
 const form = reactive({
   name: '',
+  brokerage_details: '',
   project_name: '',
   builder_name: '',
   property_type: 'APARTMENT',
@@ -137,12 +166,17 @@ function toggleAmenity(id) {
 }
 
 function buildPayload() {
+  // The map pin comes from the locality; nobody types coordinates.
+  const { latitude, longitude, ...fields } = form // eslint-disable-line no-unused-vars
   return {
-    ...form,
+    ...fields,
+    // Owner and broker listing titles are always in capitals.
+    name: showRera.value ? form.name.trim() : form.name.trim().toUpperCase(),
+    construction_tags: showRera.value ? constructionTags.value : [],
+    construction_tags_override: showRera.value && tagsOverride.value,
+    brokerage_details: isBroker.value ? form.brokerage_details.trim() : form.brokerage_details,
     city_id: Number(form.city_id) || 0,
     locality_id: Number(form.locality_id) || 0,
-    latitude: Number(form.latitude) || 0,
-    longitude: Number(form.longitude) || 0,
     configurations: configurations.value.map((config) => ({
       ...config,
       carpet_area: Number(config.carpet_area) || 0,
@@ -164,7 +198,8 @@ function buildPayload() {
       ? {
           ...rental,
           monthly_rent: Number(rental.monthly_rent) || 0,
-          security_deposit: Number(rental.security_deposit) || 0,
+          deposit_months: Number(rental.deposit_months) || 0,
+          security_deposit: Number(rental.deposit_months) > 0 ? depositTotal.value : Number(rental.security_deposit) || 0,
           maintenance_amount: Number(rental.maintenance_amount) || 0,
           min_lease_months: Number(rental.min_lease_months) || 0,
           max_lease_months: Number(rental.max_lease_months) || 0,
@@ -205,6 +240,11 @@ async function save({ silent = false } = {}) {
 }
 
 async function submitForReview() {
+  if (isBroker.value && !form.brokerage_details.trim()) {
+    step.value = 'basics'
+    ui.error('Please state your brokerage before submitting. Brokers must disclose it.')
+    return
+  }
   const saved = await save({ silent: true })
   if (!saved) return
 
@@ -297,6 +337,9 @@ async function loadMedia() {
 
 onMounted(async () => {
   await store.loadReference()
+  if (!auth.isAdmin) {
+    clientApi.profile().then((res) => { posterType.value = res.data?.profile_type || '' }).catch(() => {})
+  }
   if (!isEdit.value) {
     addConfiguration()
     // Start owners and brokers in the live city.
@@ -309,6 +352,9 @@ onMounted(async () => {
     const res = await clientApi.property(propertyId.value)
     const item = res.data
     property.value = item
+    if (auth.isAdmin && item.builder?.profile_type) posterType.value = item.builder.profile_type
+    constructionTags.value = (item.construction_tags || []).filter((t) => t !== item.construction_status)
+    tagsOverride.value = Boolean(item.construction_tags_override)
     purpose.value = item.purpose === 'RENT' ? 'RENT' : 'BUY'
     isProject.value = Boolean(item.is_project)
     if (item.rental_details) {
@@ -331,6 +377,7 @@ onMounted(async () => {
       latitude: item.latitude || '',
       longitude: item.longitude || '',
       description: item.description,
+      brokerage_details: item.brokerage_details || '',
       possession_date: item.possession_date || '',
       meta_title: item.meta_title,
       meta_description: item.meta_description,
@@ -458,10 +505,11 @@ onMounted(async () => {
           <input
             v-model="form.name"
             class="input"
-            :class="{ 'input-error': fieldErrors.name }"
-            :placeholder="showRera ? 'Green Valley Phase 2' : isRent ? '2 BHK flat for rent in Baner' : '3 BHK flat for sale in Wakad'"
+            :class="{ 'input-error': fieldErrors.name, uppercase: !showRera }"
+            :placeholder="showRera ? 'Green Valley Phase 2' : isRent ? '2 BHK FLAT FOR RENT IN BANER' : '3 BHK FLAT FOR SALE IN WAKAD'"
             required
           />
+          <span v-if="!showRera" class="field-hint">Shown in capital letters.</span>
           <span v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</span>
         </label>
 
@@ -481,7 +529,7 @@ onMounted(async () => {
         </label>
 
         <label class="field">
-          <span class="label">Construction status <span class="req">*</span></span>
+          <span class="label">{{ showRera ? 'Main construction status' : 'Construction status' }} <span class="req">*</span></span>
           <select v-model="form.construction_status" class="select">
             <option
               v-for="status in store.constructionStatuses"
@@ -532,16 +580,41 @@ onMounted(async () => {
           <input v-model="form.possession_date" class="input" type="date" />
         </label>
 
-        <label class="field">
-          <span class="label">Latitude</span>
-          <input v-model="form.latitude" class="input" type="number" step="any" />
-        </label>
-
-        <label class="field">
-          <span class="label">Longitude</span>
-          <input v-model="form.longitude" class="input" type="number" step="any" />
-        </label>
       </div>
+
+      <!-- Projects can carry more than one status (towers at different stages). -->
+      <div v-if="showRera" class="field">
+        <span class="label">Also show as</span>
+        <div class="row-wrap">
+          <label v-for="status in store.constructionStatuses.filter((s) => s.value !== form.construction_status)" :key="status.value" class="check">
+            <input type="checkbox" :checked="constructionTags.includes(status.value)" @change="toggleTag(status.value)" />
+            <span>{{ status.label }}</span>
+          </label>
+        </div>
+        <div v-if="tagConflict" class="alert alert-warning tiny mt-1">
+          {{ tagConflict }}
+          <label class="check mt-1 mb-0">
+            <input v-model="tagsOverride" type="checkbox" />
+            <span>I have checked this and want to show both (admin override)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- A broker must disclose the brokerage; it is shown exactly as written. -->
+      <label v-if="isBroker" class="field">
+        <span class="label">Brokerage <span class="req">*</span></span>
+        <input
+          v-model="form.brokerage_details"
+          class="input"
+          :class="{ 'input-error': fieldErrors.brokerage_details }"
+          maxlength="300"
+          placeholder="For example: one month's rent, or 1% of the sale price"
+        />
+        <span class="field-hint">
+          Shown on the listing as you write it, with "Broker listing – Brokerage applicable".
+        </span>
+        <span v-if="fieldErrors.brokerage_details" class="field-error">{{ fieldErrors.brokerage_details }}</span>
+      </label>
 
       <label class="field">
         <span class="label">Address</span>
@@ -585,6 +658,17 @@ onMounted(async () => {
             <input v-model="rental.monthly_rent" class="input" type="number" min="0" required />
           </label>
           <label class="field">
+            <span class="label">Deposit (months of rent)</span>
+            <select v-model.number="rental.deposit_months" class="select">
+              <option :value="0">Enter an amount instead</option>
+              <option v-for="n in 12" :key="n" :value="n">{{ n }} month{{ n > 1 ? 's' : '' }}</option>
+            </select>
+            <span v-if="rental.deposit_months > 0" class="field-hint">
+              Total deposit: {{ formatPrice(Number(rental.monthly_rent) || 0) }} × {{ rental.deposit_months }} =
+              <strong>{{ formatPrice(depositTotal) }}</strong>
+            </span>
+          </label>
+          <label v-if="!rental.deposit_months" class="field">
             <span class="label">Security deposit (₹)</span>
             <input v-model="rental.security_deposit" class="input" type="number" min="0" />
           </label>
@@ -599,7 +683,7 @@ onMounted(async () => {
             />
           </label>
           <label class="field">
-            <span class="label">Available from</span>
+            <span class="label">Flat available from</span>
             <input v-model="rental.available_from" class="input" type="date" />
           </label>
           <label class="field">
@@ -650,7 +734,7 @@ onMounted(async () => {
         <template v-else-if="showRera">
           At least one configuration with a price is required before a project can be published.
         </template>
-        <template v-else>Name it by size, for example "2 BHK", and give the asking price.</template>
+        <template v-else>Choose the configuration and give the asking price.</template>
       </p>
 
       <div v-for="(config, index) in configurations" :key="index" class="config card card-pad">
@@ -667,8 +751,14 @@ onMounted(async () => {
 
         <div class="form-grid">
           <label class="field">
-            <span class="label">Name <span class="req">*</span></span>
-            <input v-model="config.name" class="input" placeholder="2 BHK" required />
+            <span class="label">Configuration <span class="req">*</span></span>
+            <input v-if="showRera" v-model="config.name" class="input" placeholder="2 BHK" required />
+            <select v-else v-model="config.name" class="select" required>
+              <option value="" disabled>Select</option>
+              <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
+              <!-- A listing posted before the fixed list keeps its old name. -->
+              <option v-if="config.name && !CONFIGURATION_OPTIONS.includes(config.name)" :value="config.name">{{ config.name }}</option>
+            </select>
           </label>
           <label v-if="!isRent" class="field">
             <span class="label">Price (₹) <span class="req">*</span></span>
@@ -866,6 +956,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.uppercase { text-transform: uppercase; }
 .purpose-toggle { display: inline-flex; gap: 4px; padding: 4px; background: var(--ink-100); border-radius: var(--radius); }
 .purpose { padding: 8px 22px; border: 0; border-radius: var(--radius-sm); background: none; font-weight: 600; color: var(--ink-600); cursor: pointer; }
 .purpose.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }

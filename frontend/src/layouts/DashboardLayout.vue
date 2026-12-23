@@ -49,6 +49,8 @@ const sections = computed(() => {
         items: [
           { name: 'admin-inquiries', query: { tab: 'general' }, label: 'General enquiries', icon: '✉' },
           { name: 'admin-inquiries', label: 'Property enquiries', icon: '✉' },
+          { name: 'admin-brochures', label: 'Brochure downloads', icon: '📘' },
+          { name: 'admin-careers', label: 'Careers', icon: '💼' },
         ],
       },
       {
@@ -63,7 +65,8 @@ const sections = computed(() => {
         items: [
           { name: 'admin-locations', label: 'Cities & localities', icon: '⚑' },
           { name: 'admin-amenities', label: 'Amenities', icon: '❋' },
-          { name: 'admin-content', label: 'Homepage content', icon: '❐' },
+          { name: 'admin-content', label: 'Homepage content & pages', icon: '❐' },
+          { name: 'admin-settings', label: 'Site settings', icon: '⚙' },
           { name: 'admin-audit', label: 'Audit log', icon: '⎗' },
         ],
       },
@@ -206,8 +209,8 @@ async function logout() {
         class="verify-banner"
         role="status"
       >
-        Your contact details are not verified yet.
-        <RouterLink :to="{ name: 'verify-otp' }">Verify now</RouterLink>
+        Your email address is not verified yet.
+        <RouterLink :to="{ name: 'verify-otp', query: { email: auth.user?.email } }">Verify now</RouterLink>
       </div>
 
       <main class="page">

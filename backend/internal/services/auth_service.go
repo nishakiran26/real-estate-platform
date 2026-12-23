@@ -115,8 +115,10 @@ func resolveRegistration(req dto.RegisterRequest) (registration, error) {
 	}
 }
 
-// Register creates an unverified account and dispatches verification OTPs.
-func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, meta RequestMeta) (*dto.LoginResponse, error) {
+// Register creates an unverified account and sends the verification code.
+// Registration completes, and a session is issued, only once the code is
+// verified (see VerifyOTP).
+func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, meta RequestMeta) (*dto.RegisterResponse, error) {
 	reg, err := resolveRegistration(req)
 	if err != nil {
 		return nil, err
@@ -149,9 +151,9 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 	if err := s.users.Create(ctx, user, []string{roleCode}); err != nil {
 		switch {
 		case errors.Is(err, repositories.ErrEmailExists):
-			return nil, Conflict("An account with this email already exists")
+			return nil, Conflict("An account with this email already exists. Log in to continue; if it is not verified yet, we will send you a new code.")
 		case errors.Is(err, repositories.ErrMobileExists):
-			return nil, Conflict("An account with this mobile number already exists")
+			return nil, Conflict("An account with this mobile number already exists. Log in to continue.")
 		}
 		return nil, Internal("create user", err)
 	}
@@ -194,18 +196,32 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 		}
 	}
 
-	// Verification codes are best-effort: a delivery failure must not undo a
+	// The account is usable straight away. Email is optional: when one is
+	// given a verification code is sent, but verifying it is not required to
+	// sign in. Codes are best-effort: a delivery failure must not undo a
 	// successful registration, since the user can request a resend.
+	resp := &dto.RegisterResponse{User: ToUserResponse(user)}
 	if email != "" {
-		if _, err := s.issueOTP(ctx, user, email, models.OTPPurposeEmailVerify, meta); err != nil {
+		sent, err := s.issueOTP(ctx, user, email, models.OTPPurposeEmailVerify, meta)
+		if err != nil {
 			logger.Log.Warn("could not send email verification OTP", "user_id", user.ID, "error", err)
+		} else {
+			resp.Verification = sent
 		}
 	}
-	if _, err := s.issueOTP(ctx, user, mobile, models.OTPPurposeMobileVerify, meta); err != nil {
-		logger.Log.Warn("could not send mobile verification OTP", "user_id", user.ID, "error", err)
+	// Mobile numbers are verified by SMS code only once that is switched on.
+	if s.cfg.OTP.MobileEnabled {
+		if _, err := s.issueOTP(ctx, user, mobile, models.OTPPurposeMobileVerify, meta); err != nil {
+			logger.Log.Warn("could not send mobile verification OTP", "user_id", user.ID, "error", err)
+		}
 	}
-
-	return s.grantSession(ctx, user, models.LoginMethodEmailPassword, meta)
+	session, err := s.grantSession(ctx, user, models.LoginMethodEmailPassword, meta)
+	if err != nil {
+		return nil, err
+	}
+	resp.Session = session
+	resp.Tokens = &session.Tokens
+	return resp, nil
 }
 
 // Login authenticates with email or mobile plus password.
@@ -238,6 +254,9 @@ func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest, meta Requ
 
 // LoginWithOTP completes a passwordless mobile login.
 func (s *AuthService) LoginWithOTP(ctx context.Context, mobile, code string, meta RequestMeta) (*dto.LoginResponse, error) {
+	if !s.cfg.OTP.MobileEnabled {
+		return nil, Forbidden(mobileOTPOff)
+	}
 	mobile = validators.NormalizeMobile(mobile)
 	user, err := s.users.GetByMobile(ctx, mobile)
 	if err != nil {
@@ -279,6 +298,9 @@ func (s *AuthService) SendOTP(ctx context.Context, req dto.SendOTPRequest, meta 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.assertChannelEnabled(identifier); err != nil {
+		return nil, err
+	}
 	purpose := models.OTPPurpose(strings.ToUpper(req.Purpose))
 
 	user, err := s.users.GetByEmailOrMobile(ctx, identifier)
@@ -296,8 +318,48 @@ func (s *AuthService) SendOTP(ctx context.Context, req dto.SendOTPRequest, meta 
 	return s.issueOTP(ctx, user, identifier, purpose, meta)
 }
 
+// mobileOTPOff is shown wherever an SMS code would have been needed.
+const mobileOTPOff = "Mobile OTP is not available yet. Please use your email address instead."
+
+// assertChannelEnabled refuses to send or check a code by SMS while mobile
+// OTP is switched off, so no SMS is ever attempted.
+func (s *AuthService) assertChannelEnabled(identifier string) error {
+	if !strings.Contains(identifier, "@") && !s.cfg.OTP.MobileEnabled {
+		return Invalid(mobileOTPOff)
+	}
+	return nil
+}
+
+// MobileOTPEnabled tells the site whether to offer SMS codes at all.
+func (s *AuthService) MobileOTPEnabled() bool { return s.cfg.OTP.MobileEnabled }
+
 // issueOTP generates, stores and dispatches a one-time code.
 func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifier string, purpose models.OTPPurpose, meta RequestMeta) (*dto.OTPResponse, error) {
+	return s.issueCode(ctx, user.ID, user.FullName, identifier, purpose, meta)
+}
+
+// SendBrochureCode emails a one-time code to a visitor who asked for a
+// brochure. No account is involved, so the code is tied to the address only.
+func (s *AuthService) SendBrochureCode(ctx context.Context, name, email string, meta RequestMeta) (*dto.OTPResponse, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return nil, Invalid("Enter your email address")
+	}
+	return s.issueCode(ctx, 0, strings.TrimSpace(name), email, models.OTPPurposeBrochure, meta)
+}
+
+// CheckBrochureCode verifies a brochure code, with the same expiry and
+// attempt limits as every other code.
+func (s *AuthService) CheckBrochureCode(ctx context.Context, email, code string) error {
+	return s.consumeOTP(ctx, strings.ToLower(strings.TrimSpace(email)), code, models.OTPPurposeBrochure)
+}
+
+// issueCode generates, stores and dispatches a one-time code. userID is zero
+// for a code that is not tied to an account (a brochure request).
+func (s *AuthService) issueCode(ctx context.Context, userID uint, name, identifier string, purpose models.OTPPurpose, meta RequestMeta) (*dto.OTPResponse, error) {
+	if err := s.assertChannelEnabled(identifier); err != nil {
+		return nil, err
+	}
 	// Throttle: at most 5 codes per identifier per 15 minutes. Registration
 	// already spends one, and 3 locked people out after two resends. The
 	// database count keeps the limit effective even when Redis is unavailable.
@@ -317,12 +379,14 @@ func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifie
 	}
 
 	req := &models.OTPRequest{
-		UserID:      user.ID,
 		CodeHash:    codeHash,
 		Purpose:     purpose,
 		MaxAttempts: s.cfg.OTP.MaxAttempts,
 		ExpiresAt:   time.Now().Add(time.Duration(s.cfg.OTP.TTL) * time.Second),
 		IPAddress:   meta.IP,
+	}
+	if userID != 0 {
+		req.UserID = &userID
 	}
 	if strings.Contains(identifier, "@") {
 		req.Email = identifier
@@ -339,7 +403,7 @@ func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifie
 		map[string]any{"id": req.ID, "hash": codeHash},
 		time.Duration(s.cfg.OTP.TTL)*time.Second)
 
-	s.dispatchOTP(ctx, user, identifier, code, purpose)
+	s.dispatchOTP(ctx, name, identifier, code, purpose)
 
 	return &dto.OTPResponse{
 		OTPRequestID: req.ID,
@@ -350,13 +414,19 @@ func (s *AuthService) issueOTP(ctx context.Context, user *models.User, identifie
 }
 
 // dispatchOTP delivers the code on the channel implied by the identifier.
-func (s *AuthService) dispatchOTP(ctx context.Context, user *models.User, identifier, code string, purpose models.OTPPurpose) {
+func (s *AuthService) dispatchOTP(ctx context.Context, name, identifier, code string, purpose models.OTPPurpose) {
 	subject := "Your " + s.cfg.App.Name + " verification code"
-	if purpose == models.OTPPurposeForgotPassword {
+	switch purpose {
+	case models.OTPPurposeForgotPassword:
 		subject = "Reset your " + s.cfg.App.Name + " password"
+	case models.OTPPurposeBrochure:
+		subject = "Your " + s.cfg.App.Name + " brochure code"
 	}
-	body := fmt.Sprintf("Hello %s,\n\nYour %s verification code is %s.\nIt expires in %d minutes.\n\nIf you did not request this, you can ignore this message.",
-		user.FullName, s.cfg.App.Name, code, s.cfg.OTP.TTL/60)
+	if name == "" {
+		name = "there"
+	}
+	body := fmt.Sprintf("Hello %s,\n\nYour %s verification code is %s.\nIt expires in %d minutes.\n\nIf you did not request this, you can ignore this message. This code is only for verification; it does not sign you up for marketing.",
+		name, s.cfg.App.Name, code, s.cfg.OTP.TTL/60)
 
 	channel := notification.ChannelSMS
 	if strings.Contains(identifier, "@") {
@@ -392,6 +462,9 @@ func (s *AuthService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, m
 	if err != nil {
 		return nil, err
 	}
+	if err := s.assertChannelEnabled(identifier); err != nil {
+		return nil, err
+	}
 	purpose := models.OTPPurpose(strings.ToUpper(req.Purpose))
 	if err := s.consumeOTP(ctx, identifier, req.Code, purpose); err != nil {
 		return nil, err
@@ -408,7 +481,17 @@ func (s *AuthService) VerifyOTP(ctx context.Context, req dto.VerifyOTPRequest, m
 		if err := s.users.UpdateFields(ctx, user.ID, map[string]any{"email_verified": true}); err != nil {
 			return nil, Internal("mark email verified", err)
 		}
+		user.EmailVerified = true
 		resp.Message = "Email address verified"
+		// Verifying the email is what completes registration, so it signs the
+		// person in: the code proves they control the address on the account.
+		if err := s.assertUsable(user); err == nil {
+			session, err := s.grantSession(ctx, user, models.LoginMethodEmailPassword, meta)
+			if err != nil {
+				return nil, err
+			}
+			resp.Session = session
+		}
 	case models.OTPPurposeMobileVerify:
 		if err := s.users.UpdateFields(ctx, user.ID, map[string]any{"mobile_verified": true}); err != nil {
 			return nil, Internal("mark mobile verified", err)
@@ -472,6 +555,9 @@ func (s *AuthService) consumeOTP(ctx context.Context, identifier, code string, p
 func (s *AuthService) ForgotPassword(ctx context.Context, req dto.ForgotPasswordRequest, meta RequestMeta) error {
 	identifier, err := otpIdentifier(req.Email, req.Mobile)
 	if err != nil {
+		return err
+	}
+	if err := s.assertChannelEnabled(identifier); err != nil {
 		return err
 	}
 	user, err := s.users.GetByEmailOrMobile(ctx, identifier)

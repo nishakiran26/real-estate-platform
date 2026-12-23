@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { adminApi } from '@/services/api'
 import { useUiStore } from '@/stores/ui'
@@ -22,6 +22,14 @@ const working = ref(false)
 const rejectOpen = ref(false)
 const rejectReason = ref('')
 const publishOnApprove = ref(true)
+const reraNote = ref('')
+
+// Approve is offered only while a listing waits for a decision. An approved
+// listing gets "Publish now"; a published one is already live. (Offering
+// Approve on those led to "Only a submitted property can be approved".)
+const awaitingDecision = computed(() => ['SUBMITTED', 'UNDER_REVIEW'].includes(property.value?.property_status))
+const isApproved = computed(() => property.value?.property_status === 'APPROVED')
+const isPublished = computed(() => property.value?.property_status === 'PUBLISHED')
 
 async function load() {
   loading.value = true
@@ -44,6 +52,19 @@ async function startReview() {
   try {
     await adminApi.startReview(route.params.id)
     ui.success('Moved to under review')
+    await load()
+  } catch (err) {
+    ui.error(err.message)
+  } finally {
+    working.value = false
+  }
+}
+
+async function publishNow() {
+  working.value = true
+  try {
+    await adminApi.approveProperty(route.params.id, { remarks: 'Published', publish: true })
+    ui.success('Listing published')
     await load()
   } catch (err) {
     ui.error(err.message)
@@ -97,10 +118,24 @@ async function reject() {
 }
 
 async function setReraStatus(status) {
+  if (status === 'VERIFIED_EXEMPTION' && reraNote.value.trim().length < 5) {
+    ui.error('Record the evidence you reviewed before marking a verified exemption')
+    return
+  }
+  if (status === 'RESTRICTED') {
+    const confirmed = await ui.confirm({
+      title: 'Mark as Restricted / Do not publish?',
+      message: 'If the listing is live it will be taken off the site, and it cannot be published until the RERA review changes.',
+      confirmLabel: 'Restrict',
+      danger: true,
+    })
+    if (!confirmed) return
+  }
   working.value = true
   try {
-    await adminApi.verifyRera(route.params.id, { status })
-    ui.success('RERA verification updated')
+    await adminApi.verifyRera(route.params.id, { status, note: reraNote.value.trim() })
+    reraNote.value = ''
+    ui.success('RERA review updated')
     await load()
   } catch (err) {
     ui.error(err.message)
@@ -163,6 +198,17 @@ onMounted(load)
               <div><span class="stat-label">Pincode</span><strong>{{ property.pincode || '-' }}</strong></div>
             </div>
             <p class="small muted mt-2 mb-0">{{ property.description }}</p>
+            <div v-if="!property.is_project" class="poster mt-2 small">
+              Posted by: <strong>{{ property.builder?.profile_type === 'AGENT' ? 'Broker' : humanise(property.builder?.profile_type) || 'Unknown' }}</strong>
+              <span v-if="property.listing_label === 'OWNER'" class="badge badge-success ml-1">Owner verified</span>
+              <span v-else-if="property.builder?.profile_type === 'OWNER'" class="tiny muted"> · not yet verified as owner (Users → Owners, brokers &amp; builders)</span>
+              <div v-if="property.brokerage_details" class="mt-1">Brokerage disclosed: <strong>{{ property.brokerage_details }}</strong></div>
+              <div v-else-if="property.builder?.profile_type === 'AGENT'" class="alert alert-warning tiny mt-1 mb-0">No brokerage disclosed.</div>
+            </div>
+            <div v-if="property.construction_tags?.length > 1" class="small mt-1">
+              Statuses: {{ property.construction_tags.map(humanise).join(', ') }}
+              <span v-if="property.construction_tags_override" class="badge badge-warning ml-1">Override</span>
+            </div>
           </section>
 
           <section v-if="property.configurations?.length" class="panel">
@@ -238,21 +284,38 @@ onMounted(load)
                 Start review
               </button>
 
-              <label class="check">
-                <input v-model="publishOnApprove" type="checkbox" />
-                <span class="tiny">Publish immediately on approval</span>
-              </label>
+              <template v-if="awaitingDecision">
+                <label class="check">
+                  <input v-model="publishOnApprove" type="checkbox" />
+                  <span class="tiny">Publish immediately on approval</span>
+                </label>
+                <button class="btn btn-primary btn-block" :disabled="working" @click="approve">
+                  Approve listing
+                </button>
+              </template>
 
-              <button class="btn btn-primary btn-block" :disabled="working" @click="approve">
-                Approve listing
-              </button>
+              <template v-else-if="isApproved">
+                <div class="alert alert-info tiny mb-0">Approved but not yet visible on the site.</div>
+                <button class="btn btn-primary btn-block" :disabled="working" @click="publishNow">
+                  Publish now
+                </button>
+              </template>
+
+              <div v-else-if="isPublished" class="alert alert-success tiny mb-0">
+                This listing is approved and live on the site.
+              </div>
+
+              <div v-else class="alert alert-info tiny mb-0">
+                {{ property.property_status === 'DRAFT' ? 'Still a draft: it has not been submitted for review.' : 'Rejected. It can be approved again once it is resubmitted.' }}
+              </div>
 
               <button
+                v-if="property.property_status !== 'DRAFT' && property.property_status !== 'REJECTED'"
                 class="btn btn-danger btn-block"
                 :disabled="working"
                 @click="rejectOpen = !rejectOpen"
               >
-                Reject listing
+                {{ isPublished || isApproved ? 'Unpublish and send back' : 'Reject listing' }}
               </button>
 
               <div v-if="rejectOpen">
@@ -308,26 +371,47 @@ onMounted(load)
                 </span>
               </div>
 
-              <div class="row-wrap">
-                <button class="btn btn-primary btn-sm" :disabled="working" @click="setReraStatus('VERIFIED')">
-                  Mark verified
-                </button>
-                <button class="btn btn-outline btn-sm" :disabled="working" @click="setReraStatus('REJECTED')">
-                  Reject RERA
-                </button>
-                <button
-                  class="btn btn-ghost btn-sm"
-                  :disabled="working"
-                  @click="setReraStatus('PENDING_VERIFICATION')"
-                >
-                  Reset to pending
-                </button>
-              </div>
             </div>
 
-            <p v-else class="muted small mb-0">
-              No RERA details were supplied. Reject the listing and ask the builder to add them.
+            <p v-else class="muted small">
+              No RERA registration number was supplied. A project that needs registration must not be
+              published without it; an exemption may be recorded only on evidence.
             </p>
+
+            <div v-if="property.rera_details?.review_note" class="alert alert-info tiny">
+              Last review note: {{ property.rera_details.review_note }}
+            </div>
+
+            <p class="tiny muted">RERA review is separate from construction status.</p>
+            <label class="field mb-1">
+              <span class="label">Review note / evidence</span>
+              <textarea
+                v-model="reraNote"
+                class="textarea"
+                rows="2"
+                maxlength="2000"
+                placeholder="What you checked, e.g. MahaRERA website on 23/12/2026. Required for an exemption."
+              ></textarea>
+            </label>
+            <div class="row-wrap">
+              <button
+                v-if="property.rera_details?.registration_number"
+                class="btn btn-primary btn-sm"
+                :disabled="working"
+                @click="setReraStatus('VERIFIED')"
+              >
+                RERA Registered
+              </button>
+              <button class="btn btn-outline btn-sm" :disabled="working" @click="setReraStatus('PENDING_VERIFICATION')">
+                Under Verification
+              </button>
+              <button class="btn btn-outline btn-sm" :disabled="working" @click="setReraStatus('VERIFIED_EXEMPTION')">
+                Verified Exemption
+              </button>
+              <button class="btn btn-danger btn-sm" :disabled="working" @click="setReraStatus('RESTRICTED')">
+                Restricted / Do not publish
+              </button>
+            </div>
           </section>
 
           <section class="panel">

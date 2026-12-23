@@ -15,6 +15,8 @@ type Lead struct {
 	// Budget is the band the visitor picked, stored as its label ("₹50 L – ₹1 Cr")
 	// because the bands can change and an old lead must still read correctly.
 	Budget string `gorm:"size:100" json:"budget"`
+	// Location is the area the visitor would like, as typed.
+	Location string `gorm:"size:200" json:"location"`
 
 	Name    string `gorm:"size:255;not null" json:"name"`
 	Mobile  string `gorm:"size:15;index;not null" json:"mobile"`

@@ -1,49 +1,69 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { publicApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import { CONFIGURATION_OPTIONS, CONSENT_NOTICE } from '@/utils/site'
 
+/**
+ * The project enquiry form. Every enquiry goes to the NestSpace team first
+ * (not straight to the builder); they follow it up.
+ */
 const props = defineProps({
   property: { type: Object, required: true },
   compact: { type: Boolean, default: false },
+  // Pre-selects a configuration, for the "Enquire" button on a price row.
+  configuration: { type: String, default: '' },
 })
+const emit = defineEmits(['sent'])
 
 const auth = useAuthStore()
 const ui = useUiStore()
 const sent = ref(false)
+
+/** Maps a listing's own configuration name onto the fixed list, if it is on it. */
+function asOption(name) {
+  const n = String(name || '').trim().toLowerCase()
+  return CONFIGURATION_OPTIONS.find((o) => o.toLowerCase() === n) || ''
+}
 
 // A signed-in buyer should not retype what the platform already knows.
 const form = reactive({
   name: auth.user?.full_name || '',
   mobile: auth.user?.mobile || '',
   email: auth.user?.email || '',
+  configuration: asOption(props.configuration),
+  budget_lakh: '',
   message: `I am interested in ${props.property.name}. Please share more details.`,
-  configuration_id: props.property.configurations?.[0]?.id || null,
-  budget: 0,
-  preferred_time: '',
   consent_contact: false,
 })
+
+watch(
+  () => props.configuration,
+  (value) => {
+    form.configuration = asOption(value)
+  },
+)
 
 const { submit, submitting, error, fieldErrors } = useSubmit(
   () =>
     publicApi.createInquiry({
       property_id: props.property.id,
-      name: form.name,
-      mobile: form.mobile,
-      email: form.email,
-      message: form.message,
-      configuration_id: form.configuration_id ? Number(form.configuration_id) : null,
-      budget: Number(form.budget) || 0,
-      preferred_time: form.preferred_time,
+      name: form.name.trim(),
+      mobile: form.mobile.trim(),
+      email: form.email.trim() || undefined,
+      message: form.message.trim(),
+      configuration: form.configuration || undefined,
+      budget: Math.round((Number(form.budget_lakh) || 0) * 100000),
       source: 'WEB',
       consent_contact: form.consent_contact,
     }),
   {
     onSuccess: () => {
       sent.value = true
-      ui.success('Your details have been sent to the builder')
+      ui.success('Thank you. Your enquiry has been received.')
+      emit('sent')
     },
   },
 )
@@ -51,91 +71,90 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
 
 <template>
   <div class="inquiry">
-    <div v-if="sent" class="sent">
+    <div v-if="sent" class="sent" role="status">
       <div class="sent-icon" aria-hidden="true">✓</div>
-      <h4>Request sent</h4>
+      <h4>Enquiry received</h4>
       <p class="small muted mb-0">
-        {{ property.builder_name || 'The builder' }} has your details and will get in touch. You can
-        track this in your inquiries.
+        Thank you, {{ form.name.split(' ')[0] }}. The NestSpace team has your details and will contact
+        you on {{ form.mobile }}.
       </p>
     </div>
 
-    <form v-else @submit.prevent="submit">
-      <h4 v-if="!compact">Contact the builder</h4>
+    <form v-else novalidate @submit.prevent="submit">
+      <h4 v-if="!compact">Submit to Expert &amp; Consultant</h4>
       <p v-if="!compact" class="small muted">
-        Your details go directly to {{ property.builder_name || 'the builder' }}.
+        Our property consultant will call you with details of {{ property.name }}.
       </p>
 
       <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
       <label class="field">
-        <span class="label">Name <span class="req">*</span></span>
+        <span class="label">Full name <span class="req">*</span></span>
         <input
           v-model="form.name"
           class="input"
           :class="{ 'input-error': fieldErrors.name }"
           required
+          autocomplete="name"
           placeholder="Your full name"
         />
         <span v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</span>
       </label>
 
       <label class="field">
-        <span class="label">Mobile <span class="req">*</span></span>
+        <span class="label">Mobile number <span class="req">*</span></span>
         <input
           v-model="form.mobile"
           class="input"
           :class="{ 'input-error': fieldErrors.mobile }"
           required
-          inputmode="numeric"
+          type="tel"
+          inputmode="tel"
+          autocomplete="tel"
           placeholder="10-digit mobile number"
         />
         <span v-if="fieldErrors.mobile" class="field-error">{{ fieldErrors.mobile }}</span>
       </label>
 
       <label class="field">
-        <span class="label">Email</span>
+        <span class="label">Email <span class="muted">(optional)</span></span>
         <input
           v-model="form.email"
           class="input"
           :class="{ 'input-error': fieldErrors.email }"
           type="email"
+          autocomplete="email"
           placeholder="you@example.com"
         />
         <span v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email }}</span>
       </label>
 
-      <label v-if="property.configurations?.length" class="field">
-        <span class="label">Configuration of interest</span>
-        <select v-model="form.configuration_id" class="select">
-          <option :value="null">Any configuration</option>
-          <option v-for="config in property.configurations" :key="config.id" :value="config.id">
-            {{ config.name }} · {{ Math.round(config.carpet_area) }} sq.ft.
-          </option>
-        </select>
-      </label>
+      <div class="form-grid">
+        <label class="field">
+          <span class="label">Configuration</span>
+          <select v-model="form.configuration" class="select" :class="{ 'input-error': fieldErrors.configuration }">
+            <option value="">Any</option>
+            <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
+          </select>
+          <span v-if="fieldErrors.configuration" class="field-error">{{ fieldErrors.configuration }}</span>
+        </label>
+
+        <label class="field">
+          <span class="label">Budget (₹ lakh)</span>
+          <input v-model="form.budget_lakh" class="input" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 85" />
+        </label>
+      </div>
 
       <label class="field">
-        <span class="label">Preferred time to call</span>
-        <select v-model="form.preferred_time" class="select">
-          <option value="">Any time</option>
-          <option value="MORNING">Morning (9am - 12pm)</option>
-          <option value="AFTERNOON">Afternoon (12pm - 4pm)</option>
-          <option value="EVENING">Evening (4pm - 8pm)</option>
-        </select>
+        <span class="label">Message <span class="muted">(optional)</span></span>
+        <textarea v-model="form.message" class="textarea" rows="3" maxlength="2000"></textarea>
       </label>
 
-      <label class="field">
-        <span class="label">Message</span>
-        <textarea v-model="form.message" class="textarea" rows="3"></textarea>
-      </label>
-
-      <!-- Consent is explicit and unbundled: the lead is not stored without it. -->
+      <!-- Consent is explicit and unbundled: the enquiry is not stored without it. -->
       <label class="check">
         <input v-model="form.consent_contact" type="checkbox" required />
         <span class="tiny">
-          I agree to be contacted about this project by phone, SMS, WhatsApp or email. I can
-          withdraw this at any time.
+          I agree that NestSpace may contact me about this enquiry by phone, WhatsApp or email.
         </span>
       </label>
       <span v-if="fieldErrors.consent_contact" class="field-error">
@@ -144,8 +163,12 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
 
       <button class="btn btn-primary btn-block mt-1" type="submit" :disabled="submitting">
         <span v-if="submitting" class="spinner"></span>
-        {{ submitting ? 'Sending…' : 'Send my details' }}
+        {{ submitting ? 'Sending…' : 'Submit' }}
       </button>
+      <p class="tiny muted mt-1 mb-0">
+        {{ CONSENT_NOTICE }}
+        <RouterLink :to="{ name: 'static-page', params: { slug: 'privacy-policy' } }">Privacy Policy</RouterLink>
+      </p>
     </form>
   </div>
 </template>

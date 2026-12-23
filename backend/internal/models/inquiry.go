@@ -8,20 +8,24 @@ import (
 
 type Client struct {
 	BaseModel
-	UserID          uint   `gorm:"uniqueIndex;not null" json:"user_id"`
-	CompanyName     string `gorm:"size:300;not null" json:"company_name"`
-	CompanyLogoURL  string `gorm:"size:512" json:"company_logo_url"`
-	CompanyDesc     string `gorm:"type:text" json:"company_description"`
-	Website         string `gorm:"size:500" json:"website"`
-	ContactPhone    string `gorm:"size:15" json:"contact_phone"`
-	ContactEmail    string `gorm:"size:255" json:"contact_email"`
-	Address         string `gorm:"type:text" json:"address"`
-	City            string `gorm:"size:100" json:"city"`
-	State           string `gorm:"size:100" json:"state"`
-	Pincode         string `gorm:"size:10" json:"pincode"`
-	GSTIN           string `gorm:"size:20" json:"gstin"`
-	RERARegNo       string `gorm:"size:100" json:"rera_reg_no"`
-	TotalProperties int    `gorm:"default:0" json:"total_properties"`
+	UserID         uint   `gorm:"uniqueIndex;not null" json:"user_id"`
+	CompanyName    string `gorm:"size:300;not null" json:"company_name"`
+	CompanyLogoURL string `gorm:"size:512" json:"company_logo_url"`
+	CompanyDesc    string `gorm:"type:text" json:"company_description"`
+	Website        string `gorm:"size:500" json:"website"`
+	ContactPhone   string `gorm:"size:15" json:"contact_phone"`
+	ContactEmail   string `gorm:"size:255" json:"contact_email"`
+	Address        string `gorm:"type:text" json:"address"`
+	City           string `gorm:"size:100" json:"city"`
+	State          string `gorm:"size:100" json:"state"`
+	Pincode        string `gorm:"size:10" json:"pincode"`
+	GSTIN          string `gorm:"size:20" json:"gstin"`
+	RERARegNo      string `gorm:"size:100" json:"rera_reg_no"`
+	// PosterTypeVerified records that an administrator has checked the profile
+	// type. An "Owner listing" label is shown only once it is set, so a broker
+	// cannot avoid the brokerage disclosure by calling themselves an owner.
+	PosterTypeVerified bool `gorm:"default:false" json:"poster_type_verified"`
+	TotalProperties    int  `gorm:"default:0" json:"total_properties"`
 
 	// ProfileType distinguishes a builder from an individual owner or an agent.
 	// All three are listing accounts under the CLIENT role, which is what lets a
@@ -75,19 +79,26 @@ type CustomerProfile struct {
 
 type Inquiry struct {
 	BaseModel
-	PropertyID      uint    `gorm:"index;not null" json:"property_id"`
-	ClientID        uint    `gorm:"index;not null" json:"client_id"`
-	UserID          *uint   `gorm:"index" json:"user_id"`
-	Name            string  `gorm:"size:255;not null" json:"name"`
-	Mobile          string  `gorm:"size:15;not null" json:"mobile"`
-	Email           string  `gorm:"size:255" json:"email"`
-	Message         string  `gorm:"type:text" json:"message"`
-	ConfigurationID *uint   `json:"configuration_id"`
-	Budget          float64 `gorm:"default:0" json:"budget"`
-	PreferredTime   string  `gorm:"size:100" json:"preferred_time"`
-	SessionID       string  `gorm:"size:64;index" json:"session_id"`
-	Status          string  `gorm:"size:30;default:NEW;not null" json:"status"`
-	Source          string  `gorm:"size:50;default:WEB" json:"source"`
+	PropertyID      uint   `gorm:"index;not null" json:"property_id"`
+	ClientID        uint   `gorm:"index;not null" json:"client_id"`
+	UserID          *uint  `gorm:"index" json:"user_id"`
+	Name            string `gorm:"size:255;not null" json:"name"`
+	Mobile          string `gorm:"size:15;not null" json:"mobile"`
+	Email           string `gorm:"size:255" json:"email"`
+	Message         string `gorm:"type:text" json:"message"`
+	ConfigurationID *uint  `json:"configuration_id"`
+	// ConfigurationLabel is what the visitor picked from the fixed list
+	// (2 BHK, Villa, Plot), independent of the project's own unit names.
+	ConfigurationLabel string  `gorm:"size:50" json:"configuration_label"`
+	Budget             float64 `gorm:"default:0" json:"budget"`
+	// SharedWithClient controls whether the listing account sees the lead.
+	// Every enquiry reaches the NestSpace administrators first; they decide
+	// whether to pass it on.
+	SharedWithClient bool   `gorm:"default:false;index" json:"shared_with_client"`
+	PreferredTime    string `gorm:"size:100" json:"preferred_time"`
+	SessionID        string `gorm:"size:64;index" json:"session_id"`
+	Status           string `gorm:"size:30;default:NEW;not null" json:"status"`
+	Source           string `gorm:"size:50;default:WEB" json:"source"`
 
 	// LeadType is derived from the property at capture time so lead reporting
 	// does not have to join back to find out what the enquiry was about. Leads

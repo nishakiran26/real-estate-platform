@@ -70,7 +70,8 @@ type LoginHistory struct {
 
 type OTPRequest struct {
 	BaseModel
-	UserID      uint       `gorm:"index" json:"user_id"`
+	// UserID is empty for a brochure code, which needs no account.
+	UserID      *uint      `gorm:"index" json:"user_id"`
 	Email       string     `gorm:"size:255;index" json:"email"`
 	Mobile      string     `gorm:"size:15;index" json:"mobile"`
 	CodeHash    string     `gorm:"size:255;not null" json:"-"`

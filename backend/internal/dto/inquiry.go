@@ -3,15 +3,17 @@ package dto
 // CreateInquiryRequest is the lead-capture payload. It is available to
 // anonymous visitors, so the contact fields are validated strictly.
 type CreateInquiryRequest struct {
-	PropertyID      uint    `json:"property_id" validate:"required"`
-	Name            string  `json:"name" validate:"required,min=2,max=255"`
-	Mobile          string  `json:"mobile" validate:"required,mobile"`
-	Email           string  `json:"email" validate:"omitempty,email"`
-	Message         string  `json:"message" validate:"omitempty,max=2000"`
-	ConfigurationID *uint   `json:"configuration_id"`
-	Budget          float64 `json:"budget" validate:"gte=0"`
-	PreferredTime   string  `json:"preferred_time" validate:"omitempty,max=100"`
-	Source          string  `json:"source" validate:"omitempty,max=50"`
+	PropertyID      uint   `json:"property_id" validate:"required"`
+	Name            string `json:"name" validate:"required,min=2,max=255"`
+	Mobile          string `json:"mobile" validate:"required,mobile"`
+	Email           string `json:"email" validate:"omitempty,email"`
+	Message         string `json:"message" validate:"omitempty,max=2000"`
+	ConfigurationID *uint  `json:"configuration_id"`
+	// Configuration is picked from the fixed list (2 BHK, Villa, Plot …).
+	Configuration string  `json:"configuration" validate:"omitempty,max=50"`
+	Budget        float64 `json:"budget" validate:"gte=0"`
+	PreferredTime string  `json:"preferred_time" validate:"omitempty,max=100"`
+	Source        string  `json:"source" validate:"omitempty,max=50"`
 	// ConsentContact records that the visitor agreed to be contacted about
 	// this enquiry; it is required for a lead to be stored.
 	ConsentContact bool `json:"consent_contact" validate:"required"`
@@ -29,9 +31,18 @@ type InquiryResponse struct {
 	Configuration string           `json:"configuration,omitempty"`
 	Budget        float64          `json:"budget"`
 	PreferredTime string           `json:"preferred_time"`
-	Status        string           `json:"status"`
-	Source        string           `json:"source"`
-	CreatedAt     string           `json:"created_at"`
+	// SharedWithClient is shown to administrators, who decide whether the
+	// listing account sees the enquiry.
+	SharedWithClient bool   `json:"shared_with_client"`
+	Status           string `json:"status"`
+	Source           string `json:"source"`
+	CreatedAt        string `json:"created_at"`
+}
+
+// ShareInquiryRequest passes an enquiry on to the listing account, or takes
+// it back.
+type ShareInquiryRequest struct {
+	Shared bool `json:"shared"`
 }
 
 type InquiryListQuery struct {
@@ -128,7 +139,7 @@ type VisitListQuery struct {
 type CreateReportRequest struct {
 	// PropertyID comes from the path, as with a visit request.
 	PropertyID uint   `json:"-"`
-	Reason     string `json:"reason" validate:"required,oneof=ALREADY_RENTED FAKE_LISTING INCORRECT_PRICE INCORRECT_LOCATION INCORRECT_PHOTOS DUPLICATE FRAUD OTHER"`
+	Reason     string `json:"reason" validate:"required,oneof=ALREADY_RENTED FAKE_LISTING INCORRECT_PRICE INCORRECT_LOCATION INCORRECT_PHOTOS DUPLICATE FRAUD UNAUTHORISED_LISTING INCORRECT_CONTACT OTHER"`
 	Details    string `json:"details" validate:"omitempty,max=1000"`
 }
 

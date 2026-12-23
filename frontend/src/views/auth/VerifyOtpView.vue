@@ -11,114 +11,80 @@ const ui = useUiStore()
 const router = useRouter()
 const route = useRoute()
 
-// Mobile first: it is how most people register, and email is optional.
-const channel = ref('mobile')
+/**
+ * Optional email verification, offered after registration when an email was
+ * given and from the dashboard banner. The account works without it.
+ */
+const email = computed(() =>
+  (typeof route.query.email === 'string' && route.query.email) || auth.user?.email || '',
+)
 const form = reactive({ code: '' })
-
-// Registration already sent a mobile code, so a person arriving from there
-// gets the code box straight away instead of being asked to send another.
+// Registration and login already sent a code; ?sent=1 opens the code box.
 const sent = ref(route.query.sent === '1')
+const alreadyVerified = computed(() => Boolean(auth.user?.email_verified) && auth.user?.email === email.value)
 
-const hasEmail = computed(() => Boolean(auth.user?.email))
-const target = computed(() =>
-  channel.value === 'mobile' ? auth.user?.mobile : auth.user?.email,
-)
-const purpose = computed(() =>
-  channel.value === 'mobile' ? 'MOBILE_VERIFY' : 'EMAIL_VERIFY',
-)
-const alreadyVerified = computed(() =>
-  channel.value === 'mobile' ? auth.user?.mobile_verified : auth.user?.email_verified,
-)
-
-function switchTo(next) {
-  channel.value = next
-  sent.value = false
-  form.code = ''
+function redirectTarget() {
+  const redirect = route.query.redirect
+  return typeof redirect === 'string' && redirect.startsWith('/') ? redirect : null
 }
 
-const send = useSubmit(
-  () =>
-    authApi.sendOtp(
-      channel.value === 'mobile'
-        ? { mobile: auth.user?.mobile, purpose: purpose.value }
-        : { email: auth.user?.email, purpose: purpose.value },
-    ),
-  {
-    successMessage: 'Verification code sent',
-    onSuccess: () => {
-      sent.value = true
-    },
+function next() {
+  if (auth.isAuthenticated) {
+    router.push(redirectTarget() || auth.homeRoute)
+  } else {
+    const query = { email: email.value }
+    if (redirectTarget()) query.redirect = redirectTarget()
+    router.push({ name: 'login', query })
+  }
+}
+
+const send = useSubmit(() => authApi.sendOtp({ email: email.value, purpose: 'EMAIL_VERIFY' }), {
+  successMessage: 'A new code is on its way to your email',
+  onSuccess: () => {
+    sent.value = true
+    form.code = ''
   },
-)
+})
 
 const verify = useSubmit(
-  () =>
-    authApi.verifyOtp(
-      channel.value === 'mobile'
-        ? { mobile: auth.user?.mobile, code: form.code.trim(), purpose: purpose.value }
-        : { email: auth.user?.email, code: form.code.trim(), purpose: purpose.value },
-    ),
+  () => auth.verifyOtp({ email: email.value, code: form.code.trim(), purpose: 'EMAIL_VERIFY' }),
   {
-    onSuccess: async () => {
-      await auth.loadProfile()
-      ui.success(channel.value === 'mobile' ? 'Mobile number verified' : 'Email verified')
-      form.code = ''
-      sent.value = false
-      // Once the mobile number is verified the account is ready to use.
-      if (channel.value === 'mobile') next()
+    onSuccess: () => {
+      ui.success(auth.isAuthenticated ? 'Email verified. Welcome to NestSpace!' : 'Email verified. Please log in.')
+      next()
     },
   },
 )
-
-/** Continues to where the person was going, or to their dashboard. */
-function next() {
-  const redirect = route.query.redirect
-  router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : auth.homeRoute)
-}
 </script>
 
 <template>
   <div class="auth-card panel">
-    <h1>Verify your account</h1>
-    <p class="muted small">
-      Enter the 6-digit code we sent you. Verifying your number lets owners and our team reach you
-      and keeps your account secure.
-    </p>
+    <h1>Verify your email</h1>
 
-    <div v-if="hasEmail" class="tabs" role="tablist">
-      <button
-        class="tab"
-        :class="{ active: channel === 'mobile' }"
-        role="tab"
-        @click="switchTo('mobile')"
-      >
-        Mobile
-        <span v-if="auth.user?.mobile_verified" class="badge badge-success">✓</span>
-      </button>
-      <button
-        class="tab"
-        :class="{ active: channel === 'email' }"
-        role="tab"
-        @click="switchTo('email')"
-      >
-        Email
-        <span v-if="auth.user?.email_verified" class="badge badge-success">✓</span>
-      </button>
+    <div v-if="!email" class="alert alert-error mt-2">
+      We could not tell which email to verify. Please
+      <RouterLink :to="{ name: 'login' }">log in</RouterLink> again and we will send a new code.
     </div>
 
-    <div v-if="alreadyVerified" class="alert alert-success">
-      Your {{ channel === 'mobile' ? 'mobile number' : 'email' }} is verified.
+    <div v-else-if="alreadyVerified" class="mt-2">
+      <div class="alert alert-success">Your email {{ email }} is verified.</div>
+      <button class="btn btn-primary btn-block mt-2" @click="next">Continue</button>
     </div>
 
-    <form v-else @submit.prevent="sent ? verify.submit() : send.submit()">
+    <form v-else class="mt-2" @submit.prevent="sent ? verify.submit() : send.submit()">
+      <p class="muted small">
+        Verifying your email lets us send you updates about your enquiries. The code is for
+        verification only; it does not sign you up for marketing.
+      </p>
+
       <div v-if="send.error.value || verify.error.value" class="alert alert-error mb-2">
-        {{ send.error.value || verify.error.value }}
+        {{ verify.error.value || send.error.value }}
       </div>
 
       <p class="small">
         <template v-if="sent">We have sent a 6-digit code to</template>
         <template v-else>We will send a 6-digit code to</template>
-        <strong> {{ target }}</strong>.
+        <strong> {{ email }}</strong>.
       </p>
 
       <label v-if="sent" class="field">
@@ -129,9 +95,10 @@ function next() {
           inputmode="numeric"
           autocomplete="one-time-code"
           maxlength="6"
+          pattern="[0-9]{6}"
           required
         />
-        <span class="field-hint">The code is valid for 5 minutes.</span>
+        <span class="field-hint">Check your inbox and spam folder. The code expires in a few minutes.</span>
       </label>
 
       <button
@@ -139,7 +106,8 @@ function next() {
         type="submit"
         :disabled="send.submitting.value || verify.submitting.value"
       >
-        {{ sent ? 'Verify' : 'Send code' }}
+        <span v-if="verify.submitting.value" class="spinner"></span>
+        {{ sent ? 'Verify email' : 'Send code' }}
       </button>
 
       <button
@@ -151,41 +119,15 @@ function next() {
       >
         Didn't get it? Send a new code
       </button>
-    </form>
 
-    <button class="btn btn-ghost btn-block mt-2" @click="next">
-      {{ alreadyVerified ? 'Continue' : 'Skip for now' }}
-    </button>
+      <button v-if="auth.isAuthenticated" class="btn btn-ghost btn-block mt-1" type="button" @click="next">
+        Skip for now
+      </button>
+    </form>
   </div>
 </template>
 
 <style scoped>
 .auth-card h1 { font-size: 1.5rem; margin-bottom: 4px; }
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin: 18px 0;
-  padding: 4px;
-  background: var(--ink-100);
-  border-radius: var(--radius);
-}
-.tab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--ink-600);
-  cursor: pointer;
-}
-.tab.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }
-
 .code-input { letter-spacing: 0.4em; text-align: center; font-size: 1.2rem; font-weight: 700; }
 </style>

@@ -116,6 +116,7 @@ func truncateAll(t *testing.T, db *gorm.DB) {
 		"featured_properties", "properties", "notifications", "leads",
 		"notification_preferences", "audit_logs", "customer_profiles", "clients",
 		"otp_requests", "refresh_tokens", "login_histories", "user_roles", "users",
+		"brochure_requests", "job_applications", "jobs", "site_settings",
 		"home_banners", "static_pages", "localities", "cities", "amenities", "roles",
 	}
 	// FOREIGN_KEY_CHECKS is a session variable, and every db.Exec may take a
@@ -219,13 +220,31 @@ func (env *testEnv) register(t *testing.T, role, email, mobile, name string) (st
 	if res.Status != http.StatusCreated {
 		t.Fatalf("register %s: status %d (%s)", email, res.Status, res.Message)
 	}
-	tokens, _ := res.Data["tokens"].(map[string]any)
 	user, _ := res.Data["user"].(map[string]any)
+	return env.verifiedLogin(t, email), user
+}
+
+// verifiedLogin completes registration the way a person would after entering
+// the emailed code (the code itself is hashed, so the test marks the address
+// verified directly) and returns a fresh access token.
+func (env *testEnv) verifiedLogin(t *testing.T, email string) string {
+	t.Helper()
+	if err := env.db.Model(&models.User{}).Where("email = ?", email).
+		Update("email_verified", true).Error; err != nil {
+		t.Fatalf("verify %s: %v", email, err)
+	}
+	res := env.do(t, http.MethodPost, "/api/v1/auth/login", "", map[string]any{
+		"email": email, "password": "Password@123",
+	})
+	if res.Status != http.StatusOK {
+		t.Fatalf("login %s: status %d (%s)", email, res.Status, res.Message)
+	}
+	tokens, _ := res.Data["tokens"].(map[string]any)
 	token, _ := tokens["access_token"].(string)
 	if token == "" {
-		t.Fatalf("register %s returned no access token", email)
+		t.Fatalf("login %s returned no access token", email)
 	}
-	return token, user
+	return token
 }
 
 // promoteToAdmin grants the ADMIN role directly, the way an operator would
@@ -405,8 +424,19 @@ func TestOTPVerificationFlow(t *testing.T) {
 	env := setup(t)
 	token, _ := env.register(t, "customer", "otp@example.com", "9800000010", "OTP Buyer")
 
-	send := env.do(t, http.MethodPost, "/api/v1/auth/send-otp", token, map[string]any{
+	// Mobile OTP is switched off at launch: no code is sent to a mobile.
+	mobile := env.do(t, http.MethodPost, "/api/v1/auth/send-otp", token, map[string]any{
 		"mobile": "9800000010", "purpose": "MOBILE_VERIFY",
+	})
+	if mobile.Status == http.StatusOK {
+		t.Error("a mobile OTP was sent while mobile OTP is disabled")
+	}
+
+	// Email codes work. Mark the address unverified again so a fresh code
+	// can be requested for it.
+	env.db.Model(&models.User{}).Where("email = ?", "otp@example.com").Update("email_verified", false)
+	send := env.do(t, http.MethodPost, "/api/v1/auth/send-otp", token, map[string]any{
+		"email": "otp@example.com", "purpose": "EMAIL_VERIFY",
 	})
 	if send.Status != http.StatusOK {
 		t.Fatalf("send-otp: status %d (%s)", send.Status, send.Message)
@@ -414,7 +444,7 @@ func TestOTPVerificationFlow(t *testing.T) {
 
 	// A wrong code must not verify the account.
 	wrong := env.do(t, http.MethodPost, "/api/v1/auth/verify-otp", token, map[string]any{
-		"mobile": "9800000010", "code": "000000", "purpose": "MOBILE_VERIFY",
+		"email": "otp@example.com", "code": "000000", "purpose": "EMAIL_VERIFY",
 	})
 	if wrong.Status == http.StatusOK {
 		t.Error("an incorrect OTP was accepted")
@@ -424,8 +454,8 @@ func TestOTPVerificationFlow(t *testing.T) {
 	if err := env.db.Where("email = ?", "otp@example.com").First(&user).Error; err != nil {
 		t.Fatalf("load user: %v", err)
 	}
-	if user.MobileVerified {
-		t.Fatal("the mobile was marked verified before a correct code was supplied")
+	if user.EmailVerified {
+		t.Fatal("the email was marked verified before a correct code was supplied")
 	}
 }
 
@@ -602,7 +632,18 @@ func TestInquiryCreationAndLeadIsolation(t *testing.T) {
 		t.Error("a lead was stored without contact consent")
 	}
 
-	// The owning builder sees the lead.
+	// Enquiries reach the NestSpace admin first: the builder sees nothing
+	// until the administrator passes the enquiry on.
+	if held := env.do(t, http.MethodGet, "/api/v1/client/inquiries", builderToken, nil); len(held.List) != 0 {
+		t.Errorf("the builder saw %d lead(s) before the admin shared them", len(held.List))
+	}
+	inquiryID := int(inquiry.Data["id"].(float64))
+	if share := env.do(t, http.MethodPut, fmt.Sprintf("/api/v1/admin/inquiries/%d/share", inquiryID),
+		adminToken, map[string]any{"shared": true}); share.Status != http.StatusOK {
+		t.Fatalf("share inquiry: status %d (%s)", share.Status, share.Message)
+	}
+
+	// The owning builder now sees the lead.
 	ownLeads := env.do(t, http.MethodGet, "/api/v1/client/inquiries", builderToken, nil)
 	if len(ownLeads.List) != 1 {
 		t.Errorf("owning builder sees %d lead(s), want 1", len(ownLeads.List))

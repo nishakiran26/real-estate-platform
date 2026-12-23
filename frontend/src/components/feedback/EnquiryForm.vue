@@ -3,7 +3,7 @@ import { reactive, ref } from 'vue'
 import { publicApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSubmit } from '@/composables/useAsync'
-import { ENQUIRY_BUDGETS, REQUIREMENT_OPTIONS } from '@/utils/site'
+import { CONFIGURATION_OPTIONS, CONSENT_NOTICE, ENQUIRY_BUDGETS, REQUIREMENT_OPTIONS } from '@/utils/site'
 
 /**
  * The one general enquiry form, used by the homepage popup, the contact page
@@ -16,6 +16,9 @@ const props = defineProps({
   withBudget: { type: Boolean, default: false },
   withPurpose: { type: Boolean, default: false },
   withMessage: { type: Boolean, default: false },
+  // The contact page also asks for a configuration, a preferred location and
+  // a budget, all optional.
+  withDetails: { type: Boolean, default: false },
   submitLabel: { type: String, default: 'Submit' },
 })
 const emit = defineEmits(['sent'])
@@ -26,6 +29,7 @@ const form = reactive({
   requirement: '',
   purpose: props.withPurpose ? 'BUY' : '',
   budget: '',
+  location: '',
   name: auth.user?.full_name || '',
   mobile: auth.user?.mobile || '',
   email: auth.user?.email || '',
@@ -40,6 +44,7 @@ const send = useSubmit(
       requirement: form.requirement || undefined,
       purpose: form.purpose || undefined,
       budget: form.budget || undefined,
+      location: form.location.trim() || undefined,
       name: form.name.trim(),
       mobile: form.mobile.trim(),
       email: form.email.trim() || undefined,
@@ -64,20 +69,21 @@ function submit() {
 
 <template>
   <div v-if="done" class="alert alert-success" role="status">
-    Thank you, {{ form.name.split(' ')[0] }}. Our team will call you on {{ form.mobile }} shortly.
+    Thank you, {{ form.name.split(' ')[0] }}. Your enquiry has been received and the NestSpace team
+    will contact you on {{ form.mobile }}.
   </div>
 
   <form v-else class="enquiry-form" novalidate @submit.prevent="submit">
     <div v-if="send.error.value" class="alert alert-error mb-2">{{ send.error.value }}</div>
 
     <div v-if="withPurpose" class="field">
-      <span class="label">I want to</span>
+      <span class="label">I am interested in</span>
       <div class="chips" role="radiogroup">
         <button
           v-for="option in [
             { value: 'BUY', label: 'Buy' },
             { value: 'RENT', label: 'Rent' },
-            { value: 'SELL', label: 'Sell / rent out' },
+            { value: 'SELL', label: 'Sell' },
           ]"
           :key="option.value"
           type="button"
@@ -151,6 +157,27 @@ function submit() {
       <span v-if="send.fieldErrors.value.budget" class="field-error">{{ send.fieldErrors.value.budget }}</span>
     </label>
 
+    <template v-if="withDetails">
+      <label class="field">
+        <span class="label">Property configuration</span>
+        <select v-model="form.requirement" class="select">
+          <option value="">Any</option>
+          <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">Preferred location</span>
+        <input v-model="form.location" class="input" maxlength="200" placeholder="For example Baner, Wakad" />
+      </label>
+      <label class="field">
+        <span class="label">Budget</span>
+        <select v-model="form.budget" class="select">
+          <option value="">Not decided</option>
+          <option v-for="band in ENQUIRY_BUDGETS" :key="band" :value="band">{{ band }}</option>
+        </select>
+      </label>
+    </template>
+
     <label class="field">
       <span class="label">Email <span class="muted">(optional)</span></span>
       <input
@@ -171,6 +198,10 @@ function submit() {
     <button class="btn btn-accent btn-block" type="submit" :disabled="send.submitting.value">
       {{ send.submitting.value ? 'Sending…' : submitLabel }}
     </button>
+    <p class="tiny muted mt-1 mb-0 consent-note">
+      {{ CONSENT_NOTICE }}
+      <RouterLink :to="{ name: 'static-page', params: { slug: 'privacy-policy' } }">Privacy Policy</RouterLink>
+    </p>
   </form>
 </template>
 

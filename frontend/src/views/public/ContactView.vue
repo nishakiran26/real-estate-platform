@@ -1,31 +1,41 @@
 <script setup>
 import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
 import { useSeo } from '@/composables/useSeo'
-import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site'
+import { useSettingsStore } from '@/stores/settings'
+import { APP_NAME } from '@/utils/site'
+
+const settings = useSettingsStore()
+settings.load()
 
 const { setMeta } = useSeo()
 setMeta({
-  title: 'Contact us',
-  description: `Call ${APP_NAME} on ${CONTACT_PHONE_DISPLAY} or leave your requirement and we will call you back.`,
+  title: 'Contact NestSpace',
+  description: `Looking to buy, rent or sell a property in Pune? Contact ${APP_NAME} or submit your requirement.`,
 })
 </script>
 
 <template>
   <div class="container section layout">
     <div>
-      <h1>Contact us</h1>
+      <h1>Contact NestSpace</h1>
       <p class="muted">
-        Buying, renting or selling in Pune? Call us or leave your details and our team will get back
-        to you.
+        Looking to buy, rent or sell a property in Pune? Contact our team or submit your requirement
+        using the enquiry form. We will review your enquiry and contact you using the details
+        provided.
       </p>
 
-      <a class="call panel" :href="`tel:${CONTACT_PHONE_TEL}`">
+      <a class="call panel" :href="`tel:${settings.phoneTel}`">
         <span class="call-icon" aria-hidden="true">📞</span>
         <span>
-          <span class="tiny muted">Call us</span><br />
-          <strong>{{ CONTACT_PHONE_DISPLAY }}</strong>
+          <span class="tiny muted">Call</span><br />
+          <strong>{{ settings.contactPhone }}</strong>
         </span>
       </a>
+
+      <p class="mt-2 mb-0"><strong>Service area:</strong> {{ settings.serviceArea }}</p>
+      <p v-if="settings.businessEmail" class="mt-1 mb-0">
+        <strong>Email:</strong> <a :href="`mailto:${settings.businessEmail}`">{{ settings.businessEmail }}</a>
+      </p>
 
       <p class="small muted mt-2">
         Owners and brokers can post properties free on the
@@ -34,8 +44,8 @@ setMeta({
     </div>
 
     <section class="panel form-card">
-      <h2>Send us your requirement</h2>
-      <EnquiryForm source="CONTACT" with-purpose with-message submit-label="Send" />
+      <h2>Submit your requirement</h2>
+      <EnquiryForm source="CONTACT" with-purpose with-details with-message submit-label="Submit" />
     </section>
   </div>
 </template>

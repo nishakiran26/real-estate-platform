@@ -103,13 +103,22 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
     })
   },
   {
-    onSuccess: () => {
-      ui.success('Account created. Enter the code we sent to verify your mobile number.')
-      // The code was sent during registration, so the verify page opens ready
-      // for it. Where the person was heading (posting a property) is kept.
-      const query = { sent: '1' }
-      if (typeof route.query.redirect === 'string') query.redirect = route.query.redirect
-      router.push({ name: 'verify-otp', query })
+    onSuccess: (res) => {
+      // The account is ready. If an email was given, a code was sent to it:
+      // offer to verify it now (it can be skipped). Where the person was
+      // heading (posting a property) is kept.
+      const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        ? route.query.redirect
+        : null
+      if (res?.verification) {
+        ui.success(`Account created. We emailed a code to ${res.verification.sent_to} to verify your email.`)
+        const query = { email: res.user?.email || form.email.trim(), sent: '1' }
+        if (redirect) query.redirect = redirect
+        router.push({ name: 'verify-otp', query })
+        return
+      }
+      ui.success('Welcome to NestSpace!')
+      router.push(redirect || auth.homeRoute)
     },
   },
 )
@@ -158,6 +167,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
     <form @submit.prevent="submit()">
       <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
+
       <label class="field">
         <span class="label">Full name <span class="req">*</span></span>
         <input
@@ -194,8 +204,9 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
             :class="{ 'input-error': fieldErrors.email }"
             type="email"
             autocomplete="email"
-            placeholder="Only if you want updates by email"
+            placeholder="you@example.com"
           />
+          <span class="field-hint">If you add one, we will send a code to verify it.</span>
           <span v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email }}</span>
         </label>
 

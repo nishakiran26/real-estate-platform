@@ -65,6 +65,12 @@ const (
 	RERAStatusVerified            RERAStatus = "VERIFIED"
 	RERAStatusRejected            RERAStatus = "REJECTED"
 	RERAStatusNotAvailable        RERAStatus = "NOT_AVAILABLE"
+	// A claimed exemption, accepted only after the administrator has reviewed
+	// the evidence for it. Never set on the poster's say-so.
+	RERAStatusVerifiedExemption RERAStatus = "VERIFIED_EXEMPTION"
+	// Restricted means the project must not be published at all, whatever its
+	// approval state.
+	RERAStatusRestricted RERAStatus = "RESTRICTED"
 )
 
 type OTPPurpose string
@@ -74,6 +80,9 @@ const (
 	OTPPurposeMobileVerify   OTPPurpose = "MOBILE_VERIFY"
 	OTPPurposeLogin          OTPPurpose = "LOGIN"
 	OTPPurposeForgotPassword OTPPurpose = "FORGOT_PASSWORD"
+	// A brochure code proves a visitor controls an email address. It is not
+	// tied to an account: brochure access does not need one.
+	OTPPurposeBrochure OTPPurpose = "BROCHURE"
 )
 
 type LoginMethod string
@@ -246,6 +255,8 @@ const (
 	ReportIncorrectPhotos   ReportReason = "INCORRECT_PHOTOS"
 	ReportDuplicate         ReportReason = "DUPLICATE"
 	ReportFraud             ReportReason = "FRAUD"
+	ReportUnauthorised      ReportReason = "UNAUTHORISED_LISTING"
+	ReportIncorrectContact  ReportReason = "INCORRECT_CONTACT"
 	ReportOther             ReportReason = "OTHER"
 )
 

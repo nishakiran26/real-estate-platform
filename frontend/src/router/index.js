@@ -84,6 +84,12 @@ const routes = [
         meta: { title: 'For brokers' },
       },
       {
+        path: 'career',
+        name: 'careers',
+        component: () => import('@/views/public/CareerView.vue'),
+        meta: { title: 'Career' },
+      },
+      {
         path: 'contact',
         name: 'contact',
         component: () => import('@/views/public/ContactView.vue'),
@@ -327,6 +333,24 @@ const routes = [
         name: 'admin-analytics',
         component: () => import('@/views/admin/AnalyticsView.vue'),
         meta: { title: 'Analytics' },
+      },
+      {
+        path: 'careers',
+        name: 'admin-careers',
+        component: () => import('@/views/admin/CareersView.vue'),
+        meta: { title: 'Careers' },
+      },
+      {
+        path: 'brochures',
+        name: 'admin-brochures',
+        component: () => import('@/views/admin/BrochureRequestsView.vue'),
+        meta: { title: 'Brochure downloads' },
+      },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/views/admin/SiteSettingsView.vue'),
+        meta: { title: 'Site settings' },
       },
       {
         path: 'audit',

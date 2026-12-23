@@ -85,13 +85,23 @@ type Property struct {
 	PropertyType       PropertyType       `gorm:"size:50;index;not null" json:"property_type"`
 	PropertyStatus     PropertyStatus     `gorm:"size:30;index;default:DRAFT;not null" json:"property_status"`
 	ConstructionStatus ConstructionStatus `gorm:"size:30;index" json:"construction_status"`
-	CityID             uint               `gorm:"index;not null" json:"city_id"`
-	LocalityID         uint               `gorm:"index;not null" json:"locality_id"`
-	Address            string             `gorm:"type:text" json:"address"`
-	Pincode            string             `gorm:"size:10" json:"pincode"`
-	Latitude           float64            `json:"latitude"`
-	Longitude          float64            `json:"longitude"`
-	Description        string             `gorm:"type:text" json:"description"`
+	// ConstructionTags are the statuses shown on a project, comma-separated,
+	// the first being ConstructionStatus. More than one may apply (Under
+	// Construction and Sold Out), but contradictory pairs are refused unless an
+	// administrator sets ConstructionTagsOverride.
+	ConstructionTags         string `gorm:"size:200" json:"construction_tags"`
+	ConstructionTagsOverride bool   `gorm:"default:false" json:"construction_tags_override"`
+	// BrokerageDetails is what a broker discloses as their fee, in their own
+	// words ("1 month's rent", "1% of the sale price"). Shown exactly as entered;
+	// never calculated or invented.
+	BrokerageDetails string  `gorm:"size:300" json:"brokerage_details"`
+	CityID           uint    `gorm:"index;not null" json:"city_id"`
+	LocalityID       uint    `gorm:"index;not null" json:"locality_id"`
+	Address          string  `gorm:"type:text" json:"address"`
+	Pincode          string  `gorm:"size:10" json:"pincode"`
+	Latitude         float64 `json:"latitude"`
+	Longitude        float64 `json:"longitude"`
+	Description      string  `gorm:"type:text" json:"description"`
 
 	// Pricing summary (computed from configurations)
 	MinPrice float64 `gorm:"index;default:0" json:"min_price"`
@@ -191,8 +201,11 @@ type RERADetails struct {
 	RegistrationDate   *time.Time `json:"registration_date"`
 	CompletionDate     *time.Time `json:"completion_date"`
 	VerificationStatus RERAStatus `gorm:"size:30;default:PENDING_VERIFICATION" json:"verification_status"`
-	VerifiedBy         *uint      `json:"verified_by"`
-	VerifiedAt         *time.Time `json:"verified_at"`
+	// ReviewNote is what the administrator checked, which an exemption must
+	// always record.
+	ReviewNote string     `gorm:"type:text" json:"review_note"`
+	VerifiedBy *uint      `json:"verified_by"`
+	VerifiedAt *time.Time `json:"verified_at"`
 }
 
 type PropertyStatusHistory struct {
@@ -268,8 +281,11 @@ type RentalDetails struct {
 	PropertyID uint `gorm:"uniqueIndex;not null" json:"property_id"`
 
 	// Money, in rupees.
-	MonthlyRent         float64 `gorm:"index;default:0" json:"monthly_rent"`
-	SecurityDeposit     float64 `gorm:"default:0" json:"security_deposit"`
+	MonthlyRent     float64 `gorm:"index;default:0" json:"monthly_rent"`
+	SecurityDeposit float64 `gorm:"default:0" json:"security_deposit"`
+	// DepositMonths is the deposit as a number of months' rent, which is how
+	// owners in Pune state it. When set, SecurityDeposit is rent × months.
+	DepositMonths       int     `gorm:"default:0" json:"deposit_months"`
 	MaintenanceAmount   float64 `gorm:"default:0" json:"maintenance_amount"`
 	MaintenanceIncluded bool    `gorm:"default:false" json:"maintenance_included"`
 

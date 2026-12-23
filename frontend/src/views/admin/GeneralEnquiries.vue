@@ -16,7 +16,7 @@ const ui = useUiStore()
 
 const SOURCES = { HOME_POPUP: 'Homepage popup', BROKER: 'Broker page', CONTACT: 'Contact page' }
 const STATUS_VARIANT = { NEW: 'warning', CONTACTED: 'info', CLOSED: 'success' }
-const PURPOSES = { BUY: 'Buy', RENT: 'Rent', SELL: 'Sell / rent out' }
+const PURPOSES = { BUY: 'Buy', RENT: 'Rent', SELL: 'Sell' }
 
 const items = ref([])
 const meta = ref(null)
@@ -115,6 +115,7 @@ onMounted(() => load())
             <td class="small">
               <div v-if="lead.purpose">{{ PURPOSES[lead.purpose] || lead.purpose }}</div>
               <div v-if="lead.requirement">{{ lead.requirement }}</div>
+              <div v-if="lead.location" class="tiny muted">Location: {{ lead.location }}</div>
               <div v-if="lead.budget" class="tiny muted">Budget: {{ lead.budget }}</div>
               <div v-if="lead.message" class="tiny muted message">{{ lead.message }}</div>
             </td>

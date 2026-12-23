@@ -103,4 +103,18 @@ describe('PropertyCard', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Added').trigger('click')
     expect(wrapper.text()).toContain('Compare')
   })
+
+  it('offers WhatsApp and Call on the central NestSpace number', () => {
+    const links = render().findAll('a').map((a) => a.attributes('href'))
+    expect(links).toContain('tel:+919373238195')
+    expect(links.some((href) => href?.startsWith('https://wa.me/919373238195'))).toBe(true)
+  })
+
+  it('labels a broker listing with the brokerage the broker disclosed', () => {
+    const text = render({ listing_label: 'BROKER', brokerage_details: 'One month rent' }).text()
+    expect(text).toContain('Broker listing – Brokerage applicable.')
+    expect(text).toContain('One month rent')
+    expect(render({ listing_label: 'OWNER' }).text()).toContain('Owner listing')
+    expect(render().text()).not.toContain('listing –')
+  })
 })

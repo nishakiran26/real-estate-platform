@@ -9,6 +9,7 @@ vi.mock('@/services/api', () => ({
     refresh: vi.fn(),
     logout: vi.fn(),
     me: vi.fn(),
+    verifyOtp: vi.fn(),
   },
 }))
 
@@ -135,5 +136,24 @@ describe('auth store', () => {
     const auth = useAuthStore()
     await auth.login({ email: 'priya@example.com', password: 'x' })
     expect(auth.needsVerification).toBe(true)
+  })
+
+  it('signs in straight after registering, with or without an email', async () => {
+    authApi.register.mockResolvedValue({
+      data: { user: session(['CUSTOMER']).user, session: session(['CUSTOMER']), verification: { sent_to: 'p***@example.com' } },
+    })
+    const auth = useAuthStore()
+    const res = await auth.register({ email: 'priya@example.com' })
+    expect(res.verification.sent_to).toBe('p***@example.com')
+    expect(auth.isAuthenticated).toBe(true)
+    expect(localStorage.getItem('rera_access_token')).toBe('access-token')
+  })
+
+  it('signs in when verifying the email returns a session', async () => {
+    authApi.verifyOtp.mockResolvedValue({ data: { verified: true, session: session(['CUSTOMER']) } })
+    const auth = useAuthStore()
+    await auth.verifyOtp({ email: 'priya@example.com', code: '123456', purpose: 'EMAIL_VERIFY' })
+    expect(auth.isAuthenticated).toBe(true)
+    expect(auth.accessToken).toBe('access-token')
   })
 })

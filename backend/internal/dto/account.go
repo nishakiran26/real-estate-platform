@@ -13,7 +13,6 @@ type UpdateClientProfileRequest struct {
 	CompanyName    string `json:"company_name" validate:"required,min=2,max=300"`
 	CompanyLogoURL string `json:"company_logo_url" validate:"omitempty,max=512"`
 	CompanyDesc    string `json:"company_description" validate:"omitempty,max=5000"`
-	Website        string `json:"website" validate:"omitempty,url,max=500"`
 	ContactPhone   string `json:"contact_phone" validate:"omitempty,mobile"`
 	ContactEmail   string `json:"contact_email" validate:"omitempty,email"`
 	Address        string `json:"address" validate:"omitempty,max=1000"`
@@ -30,7 +29,6 @@ type ClientResponse struct {
 	CompanyName     string `json:"company_name"`
 	CompanyLogoURL  string `json:"company_logo_url"`
 	CompanyDesc     string `json:"company_description"`
-	Website         string `json:"website"`
 	ContactPhone    string `json:"contact_phone"`
 	ContactEmail    string `json:"contact_email"`
 	Address         string `json:"address"`
@@ -44,10 +42,12 @@ type ClientResponse struct {
 	// individual owner or an agent; VerificationLevel gates the trust badge.
 	ProfileType       string `json:"profile_type"`
 	VerificationLevel string `json:"verification_level"`
-	OwnerName         string `json:"owner_name,omitempty"`
-	OwnerEmail        string `json:"owner_email,omitempty"`
-	Status            string `json:"status,omitempty"`
-	CreatedAt         string `json:"created_at"`
+	// PosterTypeVerified: an administrator has checked the owner/broker type.
+	PosterTypeVerified bool   `json:"poster_type_verified"`
+	OwnerName          string `json:"owner_name,omitempty"`
+	OwnerEmail         string `json:"owner_email,omitempty"`
+	Status             string `json:"status,omitempty"`
+	CreatedAt          string `json:"created_at"`
 }
 
 // CustomerPreferenceRequest captures what a buyer is looking for; it drives the

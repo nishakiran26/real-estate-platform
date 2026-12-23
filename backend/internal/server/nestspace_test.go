@@ -167,7 +167,7 @@ func TestAnAdminCanEditAndDeleteAnyListing(t *testing.T) {
 		t.Fatalf("admin load: status %d (%s)", loaded.Status, loaded.Message)
 	}
 	updated := env.do(t, http.MethodPut, path, adminToken, map[string]any{"name": "Corrected Name"})
-	if updated.Status != http.StatusOK || updated.Data["name"] != "Corrected Name" {
+	if updated.Status != http.StatusOK || updated.Data["name"] != "CORRECTED NAME" { // listing titles are stored in capitals
 		t.Fatalf("admin edit: status %d (%s), name %v", updated.Status, updated.Message, updated.Data["name"])
 	}
 
@@ -225,34 +225,63 @@ func TestListingsAreRefusedInAnUpcomingCity(t *testing.T) {
 	}
 }
 
-func TestRegistrationWithoutAnEmail(t *testing.T) {
+// Email is optional. When it is given a code is sent to verify it, but the
+// account works straight away and logs in with email or mobile and password
+// whether or not the email is verified. Mobile numbers are not sent codes
+// while mobile OTP is switched off.
+func TestRegistrationEmailIsOptional(t *testing.T) {
 	env := setup(t)
 
 	// Two people without an email must both be able to register: an empty
 	// value is stored as NULL, which the unique index allows more than once.
-	for i, mobile := range []string{"9800000511", "9800000512"} {
+	for i, mobile := range []string{"9800000511", "9800000510"} {
 		res := env.do(t, http.MethodPost, "/api/v1/auth/register", "", map[string]any{
 			"full_name": fmt.Sprintf("Mobile Only %d", i), "mobile": mobile,
 			"password": "Password@123", "profile_type": "BUYER",
 		})
-		if res.Status != http.StatusCreated {
-			t.Fatalf("register without email (%s): status %d (%s)", mobile, res.Status, res.Message)
+		if res.Status != http.StatusCreated || res.Data["tokens"] == nil {
+			t.Fatalf("register without email (%s): status %d (%s), tokens %v", mobile, res.Status, res.Message, res.Data["tokens"])
+		}
+		if res.Data["verification"] != nil {
+			t.Errorf("a code was reported for an account with no email: %v", res.Data["verification"])
 		}
 	}
 
-	login := env.do(t, http.MethodPost, "/api/v1/auth/login", "", map[string]any{
-		"mobile": "9800000511", "password": "Password@123",
+	res := env.do(t, http.MethodPost, "/api/v1/auth/register", "", map[string]any{
+		"full_name": "Email Buyer", "email": "emailbuyer@example.com", "mobile": "9800000512",
+		"password": "Password@123", "profile_type": "BUYER",
 	})
-	if login.Status != http.StatusOK {
-		t.Fatalf("mobile login: status %d (%s)", login.Status, login.Message)
+	if res.Status != http.StatusCreated || res.Data["tokens"] == nil {
+		t.Fatalf("register with email: status %d (%s)", res.Status, res.Message)
+	}
+	if res.Data["verification"] == nil {
+		t.Error("no verification code was reported for the email")
 	}
 
-	// A mobile-verification code was issued at registration.
-	var count int64
+	// Only an email code was issued; nothing went to any mobile.
+	var emailCodes, mobileCodes int64
 	env.db.Model(&models.OTPRequest{}).
-		Where("mobile = ? AND purpose = ?", "9800000511", models.OTPPurposeMobileVerify).Count(&count)
-	if count != 1 {
-		t.Errorf("mobile verification codes issued = %d, want 1", count)
+		Where("email = ? AND purpose = ?", "emailbuyer@example.com", models.OTPPurposeEmailVerify).Count(&emailCodes)
+	env.db.Model(&models.OTPRequest{}).Where("mobile <> ''").Count(&mobileCodes)
+	if emailCodes != 1 || mobileCodes != 0 {
+		t.Errorf("codes issued: email %d (want 1), mobile %d (want 0)", emailCodes, mobileCodes)
+	}
+
+	// The unverified email does not stop either kind of password login.
+	for _, id := range []map[string]any{
+		{"email": "emailbuyer@example.com"}, {"mobile": "9800000512"}, {"mobile": "9800000511"},
+	} {
+		id["password"] = "Password@123"
+		if login := env.do(t, http.MethodPost, "/api/v1/auth/login", "", id); login.Status != http.StatusOK {
+			t.Errorf("login %v: status %d (%s)", id, login.Status, login.Message)
+		}
+	}
+
+	// Mobile OTP login is refused until the feature is switched on.
+	if otp := env.do(t, http.MethodPost, "/api/v1/auth/login-otp", "", map[string]any{
+		"mobile": "9800000512", "code": "123456",
+	}); otp.Status == http.StatusOK {
+		t.Error("mobile OTP login worked while it is switched off")
 	}
 
 	// An email, when given, must still be valid.

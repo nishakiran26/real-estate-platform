@@ -10,7 +10,6 @@ const form = reactive({
   company_name: '',
   company_logo_url: '',
   company_description: '',
-  website: '',
   contact_phone: '',
   contact_email: '',
   address: '',
@@ -31,7 +30,6 @@ onMounted(async () => {
       company_name: res.data.company_name || '',
       company_logo_url: res.data.company_logo_url || '',
       company_description: res.data.company_description || '',
-      website: res.data.website || '',
       contact_phone: res.data.contact_phone || '',
       contact_email: res.data.contact_email || '',
       address: res.data.address || '',
@@ -125,10 +123,6 @@ async function uploadLogo(event) {
       </label>
 
       <div class="form-grid">
-        <label class="field">
-          <span class="label">Website</span>
-          <input v-model="form.website" class="input" type="url" placeholder="https://" />
-        </label>
         <label class="field">
           <span class="label">Company RERA registration</span>
           <input v-model="form.rera_reg_no" class="input" />

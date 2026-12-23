@@ -38,7 +38,9 @@ export const INQUIRY_STATUS_VARIANT = {
 
 export const RERA_STATUS_VARIANT = {
   VERIFIED: 'success',
+  VERIFIED_EXEMPTION: 'success',
   PENDING_VERIFICATION: 'warning',
+  RESTRICTED: 'danger',
   REJECTED: 'danger',
   NOT_AVAILABLE: 'neutral',
 }

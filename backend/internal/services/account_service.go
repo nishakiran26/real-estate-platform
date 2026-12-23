@@ -325,7 +325,9 @@ func (s *AccountService) UpdateClientProfile(ctx context.Context, clientID uint,
 	c.CompanyName = strings.TrimSpace(req.CompanyName)
 	c.CompanyLogoURL = req.CompanyLogoURL
 	c.CompanyDesc = req.CompanyDesc
-	c.Website = req.Website
+	// External websites are no longer shown or collected for listing
+	// accounts; an old value is cleared on the next save.
+	c.Website = ""
 	c.ContactPhone = validators.NormalizeMobile(req.ContactPhone)
 	c.ContactEmail = strings.ToLower(strings.TrimSpace(req.ContactEmail))
 	c.Address, c.City, c.State, c.Pincode = req.Address, req.City, req.State, req.Pincode
@@ -351,8 +353,8 @@ func (s *AccountService) PublicBuilder(ctx context.Context, clientID uint) (*dto
 	// owner's personal contact details.
 	return &dto.BuilderResponse{
 		ID: c.ID, CompanyName: c.CompanyName, LogoURL: c.CompanyLogoURL,
-		Description: c.CompanyDesc, Website: c.Website,
-		RERARegNo: c.RERARegNo, TotalProperties: c.TotalProperties,
+		Description: c.CompanyDesc,
+		RERARegNo:   c.RERARegNo, TotalProperties: c.TotalProperties,
 	}, nil
 }
 

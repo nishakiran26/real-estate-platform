@@ -17,6 +17,9 @@ type InquiryFilter struct {
 	PropertyID uint
 	Status     string
 	Search     string
+	// SharedOnly limits the list to enquiries an administrator has passed on
+	// to the listing account.
+	SharedOnly bool
 	From       *time.Time
 	To         *time.Time
 	Offset     int
@@ -31,6 +34,7 @@ type EngagementRepository interface {
 	GetInquiry(ctx context.Context, id uint) (*models.Inquiry, error)
 	ListInquiries(ctx context.Context, f InquiryFilter) ([]models.Inquiry, int64, error)
 	UpdateInquiryStatus(ctx context.Context, id uint, status, remarks string, actorID uint) error
+	SetInquiryShared(ctx context.Context, id uint, shared bool) error
 	CountInquiries(ctx context.Context, clientID uint, status string) (int64, error)
 	RecentInquiries(ctx context.Context, clientID uint, limit int) ([]models.Inquiry, error)
 
@@ -87,6 +91,9 @@ func (r *engagementRepo) ListInquiries(ctx context.Context, f InquiryFilter) ([]
 	if f.PropertyID > 0 {
 		q = q.Where("inquiries.property_id = ?", f.PropertyID)
 	}
+	if f.SharedOnly {
+		q = q.Where("inquiries.shared_with_client = ?", true)
+	}
 	if f.Status != "" {
 		q = q.Where("inquiries.status = ?", f.Status)
 	}
@@ -111,6 +118,18 @@ func (r *engagementRepo) ListInquiries(ctx context.Context, f InquiryFilter) ([]
 	return list, total, err
 }
 
+func (r *engagementRepo) SetInquiryShared(ctx context.Context, id uint, shared bool) error {
+	res := r.db.WithContext(ctx).Model(&models.Inquiry{}).Where("id = ?", id).
+		Update("shared_with_client", shared)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (r *engagementRepo) UpdateInquiryStatus(ctx context.Context, id uint, status, remarks string, actorID uint) error {
 	updates := map[string]any{"status": status}
 	if status != "NEW" {
@@ -133,7 +152,8 @@ func (r *engagementRepo) UpdateInquiryStatus(ctx context.Context, id uint, statu
 func (r *engagementRepo) CountInquiries(ctx context.Context, clientID uint, status string) (int64, error) {
 	q := r.db.WithContext(ctx).Model(&models.Inquiry{})
 	if clientID > 0 {
-		q = q.Where("client_id = ?", clientID)
+		// A listing account sees only the enquiries passed on to it.
+		q = q.Where("client_id = ? AND shared_with_client = ?", clientID, true)
 	}
 	if status != "" {
 		q = q.Where("status = ?", status)
@@ -146,7 +166,8 @@ func (r *engagementRepo) CountInquiries(ctx context.Context, clientID uint, stat
 func (r *engagementRepo) RecentInquiries(ctx context.Context, clientID uint, limit int) ([]models.Inquiry, error) {
 	q := r.db.WithContext(ctx).Model(&models.Inquiry{})
 	if clientID > 0 {
-		q = q.Where("client_id = ?", clientID)
+		// A listing account sees only the enquiries passed on to it.
+		q = q.Where("client_id = ? AND shared_with_client = ?", clientID, true)
 	}
 	var list []models.Inquiry
 	err := q.Preload("Property").Order("created_at DESC").Limit(limit).Find(&list).Error

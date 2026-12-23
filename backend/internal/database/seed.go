@@ -195,51 +195,6 @@ func seedCities(db *gorm.DB) error {
 	return nil
 }
 
-func seedStaticPages(db *gorm.DB) error {
-	pages := []models.StaticPage{
-		{
-			Title: "About Us", Slug: "about-us", IsPublished: true,
-			MetaTitle: "About Us | NestSpace",
-			Content: "<p>We help home buyers discover RERA-registered residential projects across India, " +
-				"starting with Pune. Every project listed on the platform is submitted by a verified builder " +
-				"and reviewed by our team before it is published.</p>",
-		},
-		{
-			Title: "Contact Us", Slug: "contact-us", IsPublished: true,
-			MetaTitle: "Contact Us | NestSpace",
-			Content:   "<p>Write to us at support@example.com for help with a listing or an inquiry.</p>",
-		},
-		{
-			Title: "Privacy Policy", Slug: "privacy-policy", IsPublished: true,
-			MetaTitle: "Privacy Policy | NestSpace",
-			Content: "<p>We collect only the information needed to connect buyers with builders. " +
-				"Marketing communication is sent only where you have given explicit consent, and you can " +
-				"withdraw that consent at any time from your account settings.</p>",
-		},
-		{
-			Title: "Terms and Conditions", Slug: "terms-and-conditions", IsPublished: true,
-			MetaTitle: "Terms and Conditions | NestSpace",
-			Content:   "<p>Use of this platform is subject to these terms.</p>",
-		},
-		{
-			Title: "RERA Disclaimer", Slug: "rera-disclaimer", IsPublished: true,
-			MetaTitle: "RERA Disclaimer | NestSpace",
-			Content: "<p>Project information, including RERA registration details, is supplied by the " +
-				"builder. While we verify registration numbers against the details submitted to us, buyers " +
-				"must independently verify every project and its regulatory approvals with the relevant RERA " +
-				"authority before making a purchase decision. This platform is not a party to any transaction " +
-				"between a buyer and a builder.</p>",
-		},
-	}
-	for i := range pages {
-		if err := db.Where("slug = ?", pages[i].Slug).
-			Attrs(pages[i]).FirstOrCreate(&pages[i]).Error; err != nil {
-			return fmt.Errorf("seed page %s: %w", pages[i].Slug, err)
-		}
-	}
-	return nil
-}
-
 func seedBanners(db *gorm.DB) error {
 	banners := []models.HomeBanner{
 		{

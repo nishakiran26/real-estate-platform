@@ -6,6 +6,8 @@ package server
 
 import (
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -59,6 +61,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	alertRepo := repositories.NewAlertRepository(db)
 	statsRepo := repositories.NewStatsRepository(db)
 	leadRepo := repositories.NewLeadRepository(db)
+	siteRepo := repositories.NewSiteRepository(db)
 
 	// Cross-cutting infrastructure.
 	jwtService := auth.NewJWTService(cfg.JWT.Secret, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL, cfg.JWT.Issuer)
@@ -82,9 +85,13 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	visitService := services.NewVisitService(visitRepo, propertyRepo, accountRepo,
 		engagementRepo, notifier, cfg)
 	reportService := services.NewReportService(reportRepo, propertyRepo, accountRepo, userRepo)
-	expiryService := services.NewExpiryService(propertyRepo, accountRepo)
+	expiryService := services.NewExpiryService(propertyRepo, accountRepo, cfg.Rental.ResaleListingDays)
 	seoService := services.NewSEOService(propertyRepo, geoRepo, cmsRepo, cfg)
 	leadService := services.NewLeadService(leadRepo, userRepo, accountRepo, notifier, cfg)
+	siteService := services.NewSiteService(siteRepo, propertyRepo, mediaRepo, engagementRepo,
+		userRepo, accountRepo, authService, store, notifier, cfg)
+	// WhatsApp actions use the central NestSpace number from the settings.
+	engagementService.SetCentralWhatsApp(siteService.CentralWhatsApp)
 
 	// Handlers: HTTP only.
 	handlerSet := routes.Handlers{
@@ -100,6 +107,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 			geoService, cmsService, engagementService, mediaService, reportService,
 			expiryService),
 		Lead: handlers.NewLeadHandler(leadService),
+		Site: handlers.NewSiteHandler(siteService, propertyService, engagementService),
 	}
 
 	e := echo.New()
@@ -125,6 +133,16 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 
 	// Uploaded files are served from disk under the local storage driver.
 	if cfg.Storage.Driver == "local" || cfg.Storage.Driver == "" {
+		// Private files (resumes) live under uploads/private and are served
+		// only through authenticated endpoints, never as static files.
+		e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
+			return func(c echo.Context) error {
+				if strings.HasPrefix(path.Clean(c.Request().URL.Path), "/uploads/private") {
+					return c.NoContent(http.StatusNotFound)
+				}
+				return next(c)
+			}
+		})
 		e.Static("/uploads", cfg.Storage.LocalDir)
 	}
 

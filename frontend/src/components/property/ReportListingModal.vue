@@ -17,11 +17,13 @@ const done = ref(false)
 // most wrong listings are stale, not dishonest.
 const REASONS = [
   { value: 'ALREADY_RENTED', label: 'It has already been let or sold' },
-  { value: 'INCORRECT_PRICE', label: 'The rent or price is wrong' },
+  { value: 'INCORRECT_PRICE', label: 'The price, rent or other details are wrong' },
   { value: 'INCORRECT_PHOTOS', label: 'The photos are not of this property' },
   { value: 'INCORRECT_LOCATION', label: 'The location is wrong' },
   { value: 'DUPLICATE', label: 'It is a duplicate of another listing' },
-  { value: 'FAKE_LISTING', label: 'The property does not exist' },
+  { value: 'FAKE_LISTING', label: 'It is a fake listing' },
+  { value: 'UNAUTHORISED_LISTING', label: 'The person posting it is not authorised to' },
+  { value: 'INCORRECT_CONTACT', label: 'The contact details are wrong' },
   { value: 'FRAUD', label: 'I was asked for money or a deposit up front' },
   { value: 'OTHER', label: 'Something else' },
 ]

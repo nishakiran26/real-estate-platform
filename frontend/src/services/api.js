@@ -35,7 +35,24 @@ export const publicApi = {
   recommended: (limit = 8) => http.get('/properties/recommended', { params: { limit } }),
   whatsappLink: (key, configuration) =>
     http.get(`/properties/${key}/whatsapp`, { params: { configuration } }),
-  brochureUrl: (key, docId) => `${http.defaults.baseURL}/properties/${key}/documents/${docId}/download`,
+  // A brochure is released after the visitor verifies an emailed code; no
+  // account is needed. verify answers with a short-lived download_url.
+  brochureCode: (key, payload) => http.post(`/properties/${key}/brochure/code`, payload),
+  brochureVerify: (key, payload) => http.post(`/properties/${key}/brochure/verify`, payload),
+
+  // Central contact details and which journeys are switched on.
+  settings: () => http.get('/settings'),
+
+  // Career page.
+  careers: () => http.get('/careers'),
+  applyForJob: (fields, resume) => {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== null && value !== '') form.append(key, value)
+    }
+    if (resume) form.append('resume', resume)
+    return http.post('/careers/apply', form, { headers: { 'Content-Type': undefined } })
+  },
   cities: (params) => http.get('/cities', { params }),
   city: (slug) => http.get(`/cities/${slug}`),
   localities: (params) => http.get('/localities', { params }),
@@ -162,6 +179,26 @@ export const adminApi = {
   roles: () => http.get('/admin/roles'),
 
   inquiries: (params) => http.get('/admin/inquiries', { params }),
+  // Every enquiry reaches the NestSpace team first; passing it on to the
+  // lister is an explicit decision.
+  shareInquiry: (id, shared) => http.put(`/admin/inquiries/${id}/share`, { shared }),
+  updateInquiryStatus: (id, payload) => http.put(`/admin/inquiries/${id}/status`, payload),
+
+  launchStats: () => http.get('/admin/launch-stats'),
+  saveSettings: (payload) => http.put('/admin/settings', payload),
+  brochureRequests: (params) => http.get('/admin/brochure-requests', { params }),
+
+  jobs: () => http.get('/admin/jobs'),
+  createJob: (payload) => http.post('/admin/jobs', payload),
+  updateJob: (id, payload) => http.put(`/admin/jobs/${id}`, payload),
+  deleteJob: (id) => http.delete(`/admin/jobs/${id}`),
+  jobApplications: (params) => http.get('/admin/job-applications', { params }),
+  updateJobApplication: (id, payload) => http.put(`/admin/job-applications/${id}`, payload),
+  // Resumes are private: fetched with the admin's session, never linked.
+  resume: (id) => http.get(`/admin/job-applications/${id}/resume`, { responseType: 'blob' }),
+
+  // Verify, or correct, whether a listing account is an owner or a broker.
+  setPosterType: (id, payload) => http.put(`/admin/clients/${id}/poster-type`, payload),
 
   // General enquiries from the homepage popup, broker and contact forms.
   leads: (params) => http.get('/admin/leads', { params }),

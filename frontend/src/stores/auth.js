@@ -49,8 +49,10 @@ export const useAuthStore = defineStore('auth', {
         .slice(0, 2)
         .map((part) => part[0].toUpperCase())
         .join(''),
+    // The email is how an account is verified while mobile OTP is switched off.
     needsVerification: (state) =>
-      Boolean(state.user) && !state.user.mobile_verified && !(state.user.email && state.user.email_verified),
+      Boolean(state.user) && Boolean(state.user.email) && !state.user.email_verified &&
+      !(state.user.roles || []).some((r) => r.code === 'ADMIN'),
     // Where a role lands after signing in.
     homeRoute() {
       if (this.isAdmin) return { name: 'admin-dashboard' }
@@ -93,17 +95,23 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem(USER_KEY)
     },
 
+    /**
+     * Creates the account and signs the person in. When an email was given a
+     * code has been sent to it (res.verification); verifying is optional.
+     */
     async register(payload) {
       this.loading = true
       try {
         const res = await authApi.register(payload)
-        this.persist(res.data.tokens, res.data.user)
+        const session = res.data.session || (res.data.tokens ? res.data : null)
+        if (session?.tokens) this.persist(session.tokens, session.user || res.data.user)
         return res.data
       } finally {
         this.loading = false
       }
     },
 
+    /** Signs in with an email address or mobile number and a password. */
     async login(payload) {
       this.loading = true
       try {
@@ -113,6 +121,15 @@ export const useAuthStore = defineStore('auth', {
       } finally {
         this.loading = false
       }
+    },
+
+    /** Checks a verification code and refreshes the profile. */
+    async verifyOtp(payload) {
+      const res = await authApi.verifyOtp(payload)
+      const session = res.data?.session
+      if (session?.tokens) this.persist(session.tokens, session.user)
+      else if (this.accessToken) await this.loadProfile()
+      return res.data
     },
 
     async loginWithOtp(payload) {

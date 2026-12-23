@@ -119,7 +119,7 @@ func (s *PropertyService) GetPublicBySlug(ctx context.Context, slug string, view
 		// Unpublished listings must not be discoverable by guessing slugs.
 		return nil, NotFound("Property not found")
 	}
-	resp := ToPropertyResponse(p)
+	resp := publicView(ToPropertyResponse(p))
 	if viewerID != nil {
 		if fav, err := s.engage.IsFavorite(ctx, *viewerID, p.ID); err == nil {
 			resp.IsFavorite = fav
@@ -140,13 +140,28 @@ func (s *PropertyService) GetPublicByID(ctx context.Context, id uint, viewerID *
 	if !p.IsPublic() {
 		return nil, NotFound("Property not found")
 	}
-	resp := ToPropertyResponse(p)
+	resp := publicView(ToPropertyResponse(p))
 	if viewerID != nil {
 		if fav, err := s.engage.IsFavorite(ctx, *viewerID, p.ID); err == nil {
 			resp.IsFavorite = fav
 		}
 	}
 	return &resp, nil
+}
+
+// publicView strips what a visitor must not receive: a brochure's address,
+// which is released only after the email code is verified, and the
+// administrator's RERA review note.
+func publicView(resp dto.PropertyResponse) dto.PropertyResponse {
+	for i := range resp.Documents {
+		if resp.Documents[i].DocType == string(models.DocBrochure) {
+			resp.Documents[i].FileURL = ""
+		}
+	}
+	if resp.RERADetails != nil {
+		resp.RERADetails.ReviewNote = ""
+	}
+	return resp
 }
 
 // Similar returns comparable listings for the detail page.
@@ -373,27 +388,50 @@ func (s *PropertyService) create(ctx context.Context, clientID, userID uint, req
 		}
 	}
 
+	isProject := asAdmin && req.IsProject && purpose == models.PurposeBuy
+	name := strings.TrimSpace(req.Name)
+	if !isProject {
+		// Owner and broker listing titles are always shown in capitals.
+		name = strings.ToUpper(name)
+		if err := checkConfigurationNames(req.Configurations, nil); err != nil {
+			return nil, err
+		}
+	}
+	tags, err := constructionTags(req.ConstructionStatus, req.ConstructionTags, asAdmin && req.ConstructionTagsOverride)
+	if err != nil {
+		return nil, err
+	}
+	// Coordinates are no longer typed in; the locality's own position puts
+	// the map pin in the right area.
+	lat, lng := req.Latitude, req.Longitude
+	if lat == 0 && lng == 0 {
+		lat, lng = locality.Latitude, locality.Longitude
+	}
+
 	p := &models.Property{
 		ClientID: clientID, UserID: userID,
-		Name: strings.TrimSpace(req.Name), Slug: slug,
-		ProjectName: req.ProjectName, BuilderName: builderName,
+		Name: name, Slug: slug,
+		ConstructionTags:         tags,
+		ConstructionTagsOverride: asAdmin && req.ConstructionTagsOverride,
+		BrokerageDetails:         strings.TrimSpace(req.BrokerageDetails),
+		ProjectName:              req.ProjectName, BuilderName: builderName,
 		PropertyType:       models.PropertyType(req.PropertyType),
 		ConstructionStatus: models.ConstructionStatus(req.ConstructionStatus),
 		PropertyStatus:     models.PropertyStatusDraft,
 		CityID:             city.ID, LocalityID: locality.ID,
 		Address: req.Address, Pincode: req.Pincode,
-		Latitude: req.Latitude, Longitude: req.Longitude,
+		Latitude: lat, Longitude: lng,
 		Description:        req.Description,
 		Purpose:            purpose,
 		AvailabilityStatus: models.AvailabilityAvailable,
 		PostedByType:       s.postedByType(ctx, clientID),
 		// A project is a development for sale, and only an administrator says so.
-		IsProject: asAdmin && req.IsProject && purpose == models.PurposeBuy,
+		IsProject: isProject,
 	}
-	// Rentals go stale, so they carry an expiry from the day they are created.
-	// Sale listings leave it nil and never expire.
-	if purpose == models.PurposeRent {
-		expiry := time.Now().AddDate(0, 0, s.listingDays())
+	// Rentals and resale listings go stale, so they carry an expiry from the
+	// day they are created. Builder projects leave it nil and never expire.
+	if purpose == models.PurposeRent || !p.IsProject {
+		expiry := time.Now().AddDate(0, 0, s.listingDays(purpose))
 		p.ListingExpiryDate = &expiry
 	}
 	if d, err := parseDate(req.PossessionDate); err != nil {
@@ -441,6 +479,31 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 	if req.Name != nil && strings.TrimSpace(*req.Name) != p.Name {
 		p.Name = strings.TrimSpace(*req.Name)
 	}
+	if !p.IsProject {
+		p.Name = strings.ToUpper(p.Name)
+	}
+	if req.BrokerageDetails != nil {
+		p.BrokerageDetails = strings.TrimSpace(*req.BrokerageDetails)
+	}
+	if req.ConstructionStatus != nil || req.ConstructionTags != nil || req.ConstructionTagsOverride != nil {
+		primary := string(p.ConstructionStatus)
+		if req.ConstructionStatus != nil {
+			primary = *req.ConstructionStatus
+		}
+		override := p.ConstructionTagsOverride
+		if req.ConstructionTagsOverride != nil && isAdmin {
+			override = *req.ConstructionTagsOverride
+		}
+		extra := req.ConstructionTags
+		if extra == nil {
+			extra = splitTags(p.ConstructionTags)
+		}
+		tags, err := constructionTags(primary, extra, override)
+		if err != nil {
+			return nil, err
+		}
+		p.ConstructionTags, p.ConstructionTagsOverride = tags, override
+	}
 	if req.ProjectName != nil {
 		p.ProjectName = *req.ProjectName
 	}
@@ -468,8 +531,13 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		if !isAdmin && !city.IsLive && city.ID != p.CityID {
 			return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 		}
+		moved := locality.ID != p.LocalityID
 		p.CityID, p.LocalityID = city.ID, locality.ID
 		p.City, p.Locality = *city, *locality
+		// The map pin follows the locality unless coordinates were sent.
+		if (moved || (p.Latitude == 0 && p.Longitude == 0)) && req.Latitude == nil && req.Longitude == nil {
+			p.Latitude, p.Longitude = locality.Latitude, locality.Longitude
+		}
 	}
 	if req.Address != nil {
 		p.Address = *req.Address
@@ -513,6 +581,13 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		}
 		if err := validatePurposePayload(p.Purpose, req.Configurations, req.Rental); err != nil {
 			return nil, err
+		}
+		if !p.IsProject {
+			// Names already on the listing stay valid, so an older listing can
+			// still be edited.
+			if err := checkConfigurationNames(req.Configurations, p.Configurations); err != nil {
+				return nil, err
+			}
 		}
 		configs = toConfigModels(req.Configurations)
 	}
@@ -576,7 +651,15 @@ func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint)
 	if err := validateForSubmission(p); err != nil {
 		return nil, err
 	}
+	// A broker must disclose their brokerage before a customer proceeds, so
+	// the listing cannot go for review without it.
+	if p.Client.ProfileType == models.ProfileAgent && strings.TrimSpace(p.BrokerageDetails) == "" {
+		return nil, Invalid("Please state your brokerage (for example \"1 month's rent\") before submitting. Brokers must disclose it.")
+	}
 	if clientID == 0 {
+		if err := assertPublishable(p); err != nil {
+			return nil, err
+		}
 		if err := s.props.ChangeStatus(ctx, id, models.PropertyStatusPublished, userID, "Published by administrator"); err != nil {
 			return nil, Internal("publish property", err)
 		}
@@ -1034,6 +1117,87 @@ func validatePurposePayload(purpose models.PropertyPurpose, configs []dto.Config
 	return nil
 }
 
+// ConfigurationOptions is the fixed list an owner or broker picks a unit
+// type from, replacing a free-text name.
+var ConfigurationOptions = []string{
+	"1 BHK", "2 BHK", "2.5 BHK", "3 BHK", "3.5 BHK", "4 BHK", "4.5 BHK", "5 BHK",
+	"Bungalow", "Villa", "Plot",
+}
+
+// checkConfigurationNames requires each unit to be one of the fixed options.
+// Names already saved on the listing are accepted too.
+func checkConfigurationNames(configs []dto.ConfigurationRequest, existing []models.PropertyConfiguration) error {
+	allowed := map[string]bool{}
+	for _, name := range ConfigurationOptions {
+		allowed[strings.ToLower(name)] = true
+	}
+	for _, c := range existing {
+		allowed[strings.ToLower(strings.TrimSpace(c.Name))] = true
+	}
+	for _, c := range configs {
+		if !allowed[strings.ToLower(strings.TrimSpace(c.Name))] {
+			return Invalid("Choose the configuration from the list (" + strings.Join(ConfigurationOptions, ", ") + ")")
+		}
+	}
+	return nil
+}
+
+// conflictingTags are pairs a project cannot honestly show together.
+var conflictingTags = [][2]string{
+	{"UPCOMING", "UNDER_CONSTRUCTION"},
+	{"UPCOMING", "READY_TO_MOVE"},
+	{"UPCOMING", "SOLD_OUT"},
+	{"UNDER_CONSTRUCTION", "READY_TO_MOVE"},
+}
+
+// constructionTags combines the main status with any extra tags, removes
+// duplicates and refuses contradictory pairs unless override is set.
+func constructionTags(primary string, extra []string, override bool) (string, error) {
+	seen := map[string]bool{}
+	var tags []string
+	for _, t := range append([]string{primary}, extra...) {
+		t = strings.ToUpper(strings.TrimSpace(t))
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		tags = append(tags, t)
+	}
+	if !override {
+		for _, pair := range conflictingTags {
+			if seen[pair[0]] && seen[pair[1]] {
+				return "", Invalid(humanTag(pair[0]) + " and " + humanTag(pair[1]) +
+					" contradict each other. Pick one, or an administrator can override.")
+			}
+		}
+	}
+	return strings.Join(tags, ","), nil
+}
+
+func splitTags(s string) []string {
+	var out []string
+	for _, t := range strings.Split(s, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func humanTag(t string) string {
+	switch t {
+	case "UPCOMING":
+		return "Coming Soon"
+	case "UNDER_CONSTRUCTION":
+		return "Under Construction"
+	case "READY_TO_MOVE":
+		return "Ready to Move"
+	case "SOLD_OUT":
+		return "Sold Out"
+	}
+	return t
+}
+
 // toRentalModel maps the rental block, applying the defaults an owner rarely
 // thinks about: an 11-month lease and a month's notice, which is the Indian norm.
 func toRentalModel(req *dto.RentalRequest) (*models.RentalDetails, error) {
@@ -1043,6 +1207,7 @@ func toRentalModel(req *dto.RentalRequest) (*models.RentalDetails, error) {
 	r := &models.RentalDetails{
 		MonthlyRent:         req.MonthlyRent,
 		SecurityDeposit:     req.SecurityDeposit,
+		DepositMonths:       req.DepositMonths,
 		MaintenanceAmount:   req.MaintenanceAmount,
 		MaintenanceIncluded: req.MaintenanceIncluded,
 		MinLeaseMonths:      req.MinLeaseMonths,
@@ -1051,6 +1216,11 @@ func toRentalModel(req *dto.RentalRequest) (*models.RentalDetails, error) {
 		FurnishingType:      models.FurnishingType(req.FurnishingType),
 		TenantPreference:    models.TenantPreference(req.TenantPreference),
 		PetAllowed:          req.PetAllowed,
+	}
+	// A deposit stated in months is rent × months, so the total shown always
+	// agrees with the rent.
+	if r.DepositMonths > 0 {
+		r.SecurityDeposit = r.MonthlyRent * float64(r.DepositMonths)
 	}
 	if r.MinLeaseMonths == 0 {
 		r.MinLeaseMonths = 11
@@ -1098,8 +1268,15 @@ func (s *PropertyService) postedByType(ctx context.Context, clientID uint) model
 	}
 }
 
-// listingDays is how long a new rental stays live before it needs renewing.
-func (s *PropertyService) listingDays() int {
+// listingDays is how long a new rental or resale listing stays live before it
+// needs renewing.
+func (s *PropertyService) listingDays(purpose models.PropertyPurpose) int {
+	if purpose != models.PurposeRent {
+		if s.cfg != nil && s.cfg.Rental.ResaleListingDays > 0 {
+			return s.cfg.Rental.ResaleListingDays
+		}
+		return 90
+	}
 	if s.cfg != nil && s.cfg.Rental.ListingDays > 0 {
 		return s.cfg.Rental.ListingDays
 	}
@@ -1175,13 +1352,13 @@ func (s *PropertyService) RenewListing(ctx context.Context, id, clientID uint) (
 	if err != nil {
 		return nil, err
 	}
-	if p.Purpose != models.PurposeRent {
-		return nil, Invalid("Only rental listings expire, so only they can be renewed")
+	if p.Purpose != models.PurposeRent && p.IsProject {
+		return nil, Invalid("Builder projects do not expire, so they cannot be renewed")
 	}
 
 	// Renew from today rather than from the old expiry, so a listing renewed
 	// late still gets a full period rather than one that is already half spent.
-	until := time.Now().AddDate(0, 0, s.listingDays())
+	until := time.Now().AddDate(0, 0, s.listingDays(p.Purpose))
 	if err := s.props.ExtendListing(ctx, id, until); err != nil {
 		return nil, Internal("renew listing", err)
 	}

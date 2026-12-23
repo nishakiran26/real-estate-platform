@@ -39,6 +39,13 @@ type EngagementService struct {
 	media    repositories.MediaRepository
 	notifier *notification.Dispatcher
 	cfg      *config.Config
+	// centralWhatsApp returns the NestSpace number every WhatsApp action uses.
+	centralWhatsApp func(context.Context) string
+}
+
+// SetCentralWhatsApp wires in the source of the central WhatsApp number.
+func (s *EngagementService) SetCentralWhatsApp(fn func(context.Context) string) {
+	s.centralWhatsApp = fn
 }
 
 func NewEngagementService(
@@ -88,11 +95,15 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 	if source == "" {
 		source = "WEB"
 	}
+	label := strings.TrimSpace(req.Configuration)
+	if label != "" && !isConfigurationOption(label) {
+		return nil, Invalid("Choose the configuration from the list")
+	}
 	in := &models.Inquiry{
 		PropertyID: p.ID, ClientID: p.ClientID, UserID: v.UserID,
 		Name: strings.TrimSpace(req.Name), Mobile: validators.NormalizeMobile(req.Mobile),
 		Email: strings.ToLower(strings.TrimSpace(req.Email)), Message: req.Message,
-		ConfigurationID: req.ConfigurationID, Budget: req.Budget,
+		ConfigurationID: req.ConfigurationID, ConfigurationLabel: label, Budget: req.Budget,
 		PreferredTime: req.PreferredTime, SessionID: v.SessionID,
 		Status: "NEW", Source: source, IPAddress: v.IP,
 		// The lead type is derived from the property, never from the caller: a
@@ -105,7 +116,9 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 	}
 
 	s.recordEvent(ctx, models.EventInquiry, &p.ID, v, "")
-	s.notifyBuilderOfLead(ctx, p, in)
+	// Every enquiry reaches the NestSpace team first; the listing account
+	// hears about it only when an administrator passes it on.
+	s.notifyAdminsOfInquiry(ctx, p, in)
 
 	full, err := s.engage.GetInquiry(ctx, in.ID)
 	if err != nil {
@@ -152,9 +165,87 @@ func (s *EngagementService) notifyBuilderOfLead(ctx context.Context, p *models.P
 	}
 }
 
-// ListInquiriesForClient returns leads for the builder's own properties only.
+// ListInquiriesForClient returns the leads an administrator has passed on for
+// the account's own properties.
 func (s *EngagementService) ListInquiriesForClient(ctx context.Context, clientID uint, q dto.InquiryListQuery) ([]dto.InquiryResponse, *dto.Meta, error) {
-	return s.listInquiries(ctx, repositories.InquiryFilter{ClientID: clientID}, q)
+	return s.listInquiries(ctx, repositories.InquiryFilter{ClientID: clientID, SharedOnly: clientID != 0}, q)
+}
+
+// ShareInquiry passes an enquiry on to the property's listing account, or
+// takes it back. Passing it on notifies them.
+func (s *EngagementService) ShareInquiry(ctx context.Context, id uint, shared bool) (*dto.InquiryResponse, error) {
+	in, err := s.engage.GetInquiry(ctx, id)
+	if err != nil {
+		if errors.Is(err, repositories.ErrNotFound) {
+			return nil, NotFound("Enquiry not found")
+		}
+		return nil, Internal("load inquiry", err)
+	}
+	if err := s.engage.SetInquiryShared(ctx, id, shared); err != nil {
+		return nil, Internal("share inquiry", err)
+	}
+	if shared && !in.SharedWithClient {
+		if p, err := s.props.GetByID(ctx, in.PropertyID); err == nil {
+			s.notifyBuilderOfLead(ctx, p, in)
+		}
+	}
+	in.SharedWithClient = shared
+	resp := ToInquiryResponse(in)
+	return &resp, nil
+}
+
+// notifyAdminsOfInquiry tells every administrator about a property enquiry,
+// in the console and, when LEAD_NOTIFY_EMAIL is set, by email.
+func (s *EngagementService) notifyAdminsOfInquiry(ctx context.Context, p *models.Property, in *models.Inquiry) {
+	title := "New property enquiry: " + in.Name
+	body := fmt.Sprintf("%s (%s) enquired about %s.", in.Name, in.Mobile, p.Name)
+	admins, _, err := s.users.List(ctx, repositories.UserFilter{RoleCode: "ADMIN", Limit: 50})
+	if err != nil {
+		logger.Log.Warn("could not load administrators for enquiry notification", "error", err)
+	}
+	for _, admin := range admins {
+		if err := s.accounts.CreateNotification(ctx, &models.Notification{
+			UserID: admin.ID, Type: models.NotificationTypeInApp,
+			Title: title, Message: body, Link: "/admin/inquiries",
+		}); err != nil {
+			logger.Log.Warn("could not create enquiry notification", "user_id", admin.ID, "error", err)
+		}
+	}
+	to := strings.TrimSpace(s.cfg.App.LeadEmail)
+	if to == "" {
+		return
+	}
+	lines := []string{body, "", "Name: " + in.Name, "Mobile: " + in.Mobile}
+	if in.Email != "" {
+		lines = append(lines, "Email: "+in.Email)
+	}
+	if in.ConfigurationLabel != "" {
+		lines = append(lines, "Configuration: "+in.ConfigurationLabel)
+	}
+	if in.Budget > 0 {
+		lines = append(lines, fmt.Sprintf("Budget: ₹%.0f", in.Budget))
+	}
+	if strings.TrimSpace(in.Message) != "" {
+		lines = append(lines, "Message: "+in.Message)
+	}
+	msg := notification.Message{To: to, Subject: title, Body: strings.Join(lines, "\n")}
+	go func() {
+		sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if err := s.notifier.Send(sendCtx, notification.ChannelEmail, msg); err != nil {
+			logger.Log.Error("enquiry email to administrator failed", "error", err)
+		}
+	}()
+}
+
+// isConfigurationOption reports whether label is one of the fixed choices.
+func isConfigurationOption(label string) bool {
+	for _, option := range ConfigurationOptions {
+		if strings.EqualFold(option, label) {
+			return true
+		}
+	}
+	return false
 }
 
 // ListInquiriesForAdmin returns every lead in the system.
@@ -206,7 +297,7 @@ func (s *EngagementService) UpdateInquiryStatus(ctx context.Context, id, clientI
 		}
 		return Internal("load inquiry", err)
 	}
-	if clientID != 0 && in.ClientID != clientID {
+	if clientID != 0 && (in.ClientID != clientID || !in.SharedWithClient) {
 		return NotFound("Enquiry not found")
 	}
 	if err := s.engage.UpdateInquiryStatus(ctx, id, req.Status, req.Remarks, actorID); err != nil {
@@ -224,7 +315,7 @@ func (s *EngagementService) GetInquiryForClient(ctx context.Context, id, clientI
 		}
 		return nil, Internal("load inquiry", err)
 	}
-	if clientID != 0 && in.ClientID != clientID {
+	if clientID != 0 && (in.ClientID != clientID || !in.SharedWithClient) {
 		return nil, NotFound("Enquiry not found")
 	}
 	resp := ToInquiryResponse(in)
@@ -358,10 +449,13 @@ func (s *EngagementService) WhatsAppLink(ctx context.Context, propertyID uint, c
 		return nil, NotFound("Property not found")
 	}
 
-	// Prefer the builder's own number; fall back to the platform desk.
-	phone := s.cfg.WhatsApp.DefaultNumber
-	if client, err := s.accounts.GetClient(ctx, p.ClientID); err == nil && client.ContactPhone != "" {
-		phone = client.ContactPhone
+	// Every project uses the central NestSpace number, never the lister's own.
+	phone := ""
+	if s.centralWhatsApp != nil {
+		phone = s.centralWhatsApp(ctx)
+	}
+	if phone == "" {
+		phone = s.cfg.WhatsApp.DefaultNumber
 	}
 	if phone == "" {
 		return nil, NotFound("No contact number is available for this property")
@@ -429,6 +523,10 @@ func (s *EngagementService) DownloadDocument(ctx context.Context, propertyID, do
 	}
 	if doc.PropertyID != propertyID {
 		return nil, NotFound("Document not found")
+	}
+	// Brochures are released only through the email-code flow.
+	if doc.DocType == models.DocBrochure {
+		return nil, Forbidden("Verify your email address to download this brochure")
 	}
 	p, err := s.props.GetByID(ctx, propertyID)
 	if err != nil || !p.IsPublic() {

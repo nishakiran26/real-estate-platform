@@ -48,6 +48,7 @@ func (s *LeadService) Create(ctx context.Context, req dto.CreateLeadRequest, v V
 		Requirement: strings.TrimSpace(req.Requirement),
 		Purpose:     strings.ToUpper(strings.TrimSpace(req.Purpose)),
 		Budget:      strings.TrimSpace(req.Budget),
+		Location:    strings.TrimSpace(req.Location),
 		Name:        strings.TrimSpace(req.Name),
 		Mobile:      validators.NormalizeMobile(req.Mobile),
 		Email:       strings.ToLower(strings.TrimSpace(req.Email)),
@@ -103,6 +104,7 @@ func (s *LeadService) notifyAdmins(ctx context.Context, lead *models.Lead) {
 			optionalLine("Email", lead.Email),
 			optionalLine("Requirement", lead.Requirement),
 			optionalLine("Budget", lead.Budget),
+			optionalLine("Preferred location", lead.Location),
 			optionalLine("Message", lead.Message),
 		), "\n"),
 	}
@@ -165,7 +167,7 @@ func (s *LeadService) CountNew(ctx context.Context) (int64, error) {
 // ToLeadResponse maps a lead onto its API shape.
 func ToLeadResponse(l *models.Lead) dto.LeadResponse {
 	return dto.LeadResponse{
-		ID: l.ID, Requirement: l.Requirement, Purpose: l.Purpose, Budget: l.Budget,
+		ID: l.ID, Requirement: l.Requirement, Purpose: l.Purpose, Budget: l.Budget, Location: l.Location,
 		Name: l.Name, Mobile: l.Mobile, Email: l.Email, Message: l.Message,
 		Source: l.Source, Status: l.Status, Remarks: l.Remarks,
 		CreatedAt: formatTime(l.CreatedAt),

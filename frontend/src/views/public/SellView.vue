@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSeo } from '@/composables/useSeo'
-import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site'
+import { useSettingsStore } from '@/stores/settings'
+import { APP_NAME } from '@/utils/site'
 
 /**
  * "Sell Property": the starting point for owners. Posting is free for both
@@ -13,12 +14,14 @@ import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site
  */
 const auth = useAuthStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
+settings.load()
 const router = useRouter()
 const { setMeta } = useSeo()
 
 setMeta({
-  title: 'Sell or rent out your property free',
-  description: `Post your flat, house or villa for sale or rent on ${APP_NAME} free. Our team checks every post before it goes live.`,
+  title: 'Post Your Property for Free',
+  description: `Owners and brokers can submit Rent and Sell listings in Pune on ${APP_NAME} free. All submissions are reviewed before publication.`,
 })
 
 const busy = ref('')
@@ -49,7 +52,7 @@ async function post(purpose) {
 const steps = [
   { title: 'Post your property', text: 'Add photos, price or rent, size and location. It takes about five minutes.' },
   { title: 'We verify it', text: 'Our team checks every post before it is published, so buyers and tenants can trust what they see.' },
-  { title: 'Get enquiries', text: 'Once approved, your listing is live and interested people contact you directly.' },
+  { title: 'Get enquiries', text: 'Once approved, your listing is live. Enquiries reach the NestSpace team, who follow them up with you.' },
 ]
 </script>
 
@@ -57,10 +60,12 @@ const steps = [
   <div>
     <section class="hero">
       <div class="container">
-        <h1>Sell or rent out your property — free</h1>
+        <h1>Post Your Property for Free</h1>
         <p>
-          No listing fee and no commission to {{ APP_NAME }}. Every post is checked by our team
-          before it goes live.
+          Are you a property owner or broker looking to sell or rent out a property in Pune? Submit
+          your property details, photos, price or rent, location and contact information through
+          {{ APP_NAME }}. Basic Rent and Sell listing submission is currently free for owners and
+          brokers. All submissions are subject to review and approval before publication.
         </p>
       </div>
     </section>
@@ -92,6 +97,13 @@ const steps = [
         approves it. If something needs fixing we will tell you what.
       </div>
 
+      <p class="mt-3">
+        Please provide accurate information and ensure that you are the owner or are authorised to
+        publish the property. Keep the listing updated and inform {{ APP_NAME }} when the property is
+        sold, rented or no longer available. Free listing submission does not mean {{ APP_NAME }}
+        guarantees a sale, rental, enquiry or transaction.
+      </p>
+
       <h2 class="mt-3">How it works</h2>
       <ol class="grid grid-3 steps">
         <li v-for="(step, index) in steps" :key="step.title" class="panel">
@@ -104,7 +116,7 @@ const steps = [
       <p class="muted mt-3">
         Are you a broker? <RouterLink :to="{ name: 'broker' }">See the broker page</RouterLink>.
         Need help posting? Call
-        <a :href="`tel:${CONTACT_PHONE_TEL}`"><strong>{{ CONTACT_PHONE_DISPLAY }}</strong></a>.
+        <a :href="`tel:${settings.phoneTel}`"><strong>{{ settings.contactPhone }}</strong></a>.
       </p>
     </section>
   </div>

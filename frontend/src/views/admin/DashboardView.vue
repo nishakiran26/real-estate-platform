@@ -15,6 +15,19 @@ const error = ref('')
 // enquiries and projects are counted with a one-row page, which returns the total.
 const counts = ref({ projects: 0, newLeads: 0 })
 
+// The figures the business asked to see at launch.
+const launch = ref(null)
+const LAUNCH_TILES = [
+  ['projects_total', 'Total projects'], ['projects_active', 'Active projects'],
+  ['listings_total', 'Total listings'], ['listings_active', 'Active listings'],
+  ['rent_listings', 'Rent listings'], ['sell_listings', 'Sell listings'],
+  ['customer_enquiries', 'Customer enquiries'], ['broker_enquiries', 'Broker enquiries'],
+  ['brochure_downloads', 'Brochure downloads'], ['customer_registrations', 'Customer registrations'],
+  ['broker_registrations', 'Broker registrations'], ['owner_registrations', 'Owner registrations'],
+  ['reported_listings', 'Open reports'], ['expiring_soon', 'Expiring in 7 days'],
+  ['expired', 'Expired listings'], ['career_applications', 'Career applications'],
+]
+
 async function loadCounts() {
   const [projects, leads] = await Promise.all([
     adminApi.properties({ project: 'true', per_page: 1 }).catch(() => null),
@@ -42,6 +55,7 @@ async function load() {
 onMounted(() => {
   load()
   loadCounts()
+  adminApi.launchStats().then((res) => { launch.value = res.data }).catch(() => {})
 })
 </script>
 
@@ -99,6 +113,13 @@ onMounted(() => {
         </div>
       </article>
     </div>
+
+    <section v-if="launch" class="panel">
+      <div class="panel-head"><h3>Launch figures</h3></div>
+      <div class="grid grid-4">
+        <StatTile v-for="[key, label] in LAUNCH_TILES" :key="key" :label="label" :value="launch[key] || 0" />
+      </div>
+    </section>
 
     <div class="grid grid-4">
       <StatTile label="Total users" :value="data?.stats?.total_users || 0" />

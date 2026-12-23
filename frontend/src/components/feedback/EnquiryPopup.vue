@@ -2,7 +2,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
 import { useAuthStore } from '@/stores/auth'
-import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site'
+import { useSettingsStore } from '@/stores/settings'
+import { APP_NAME } from '@/utils/site'
 
 /**
  * The homepage requirement popup. It opens once, when a visitor lands on the
@@ -18,6 +19,7 @@ const DAY = 24 * 60 * 60 * 1000
 const DELAY_MS = 800
 
 const auth = useAuthStore()
+const settings = useSettingsStore()
 const open = ref(false)
 let timer = null
 
@@ -95,13 +97,13 @@ onBeforeUnmount(() => {
           <EnquiryForm
             source="HOME_POPUP"
             with-budget
-            submit-label="Get a call back"
+            submit-label="Submit"
             @sent="onSent"
           />
 
           <p class="tiny muted mt-2 mb-0 call">
             Prefer to talk now? Call
-            <a :href="`tel:${CONTACT_PHONE_TEL}`">{{ CONTACT_PHONE_DISPLAY }}</a>
+            <a :href="`tel:${settings.phoneTel}`">{{ settings.contactPhone }}</a>
           </p>
         </div>
       </div>

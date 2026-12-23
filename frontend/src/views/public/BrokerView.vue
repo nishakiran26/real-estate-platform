@@ -5,7 +5,8 @@ import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSeo } from '@/composables/useSeo'
-import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site'
+import { useSettingsStore } from '@/stores/settings'
+import { APP_NAME } from '@/utils/site'
 
 /**
  * For brokers: post properties for sale or rent free, on behalf of owners.
@@ -13,12 +14,14 @@ import { APP_NAME, CONTACT_PHONE_DISPLAY, CONTACT_PHONE_TEL } from '@/utils/site
  */
 const auth = useAuthStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
+settings.load()
 const router = useRouter()
 const { setMeta } = useSeo()
 
 setMeta({
-  title: 'For brokers — post properties free',
-  description: `Brokers can post properties for sale and rent on ${APP_NAME} free and receive buyer and tenant enquiries.`,
+  title: 'For Brokers',
+  description: `${APP_NAME} provides brokers with a platform to submit eligible property listings and receive customer enquiries.`,
 })
 
 const busy = ref(false)
@@ -44,10 +47,10 @@ async function start() {
 }
 
 const benefits = [
-  { title: 'Free listings', text: 'Post as many sale and rental properties as you handle, at no cost.' },
-  { title: 'Verified platform', text: 'Every post is checked by our team, so buyers trust the listings they see.' },
-  { title: 'Direct enquiries', text: 'Buyers and tenants contact you directly, and you track them in one place.' },
-  { title: 'Pune first', text: 'We are live in Pune. Mumbai, Bengaluru and more cities are coming soon.' },
+  { title: 'Free during launch', text: 'Broker registration and basic Rent/Sell listing submission are currently free during the initial launch phase.' },
+  { title: 'Reviewed listings', text: 'Listings are subject to verification, admin review and approval before they are published.' },
+  { title: 'Customer enquiries', text: 'Enquiries reach the NestSpace team first and are passed on to you to follow up.' },
+  { title: 'Disclose your brokerage', text: 'State your brokerage on each listing. It is shown to customers exactly as you enter it.' },
 ]
 </script>
 
@@ -55,8 +58,13 @@ const benefits = [
   <div>
     <section class="hero">
       <div class="container">
-        <h1>Brokers: post properties free</h1>
-        <p>List sale and rental properties for your clients and get enquiries from serious buyers and tenants.</p>
+        <h1>For Brokers</h1>
+        <p>
+          {{ APP_NAME }} provides brokers with a platform to submit eligible property listings and
+          receive customer enquiries. Broker registration and basic Rent/Sell listing submission are
+          currently free during the initial launch phase. Listings are subject to verification, admin
+          review and approval.
+        </p>
         <button class="btn btn-accent btn-lg mt-2" :disabled="busy" @click="start">
           {{ busy ? 'Setting up…' : auth.isClient ? 'Post a property' : 'Register as a broker' }}
         </button>
@@ -72,6 +80,12 @@ const benefits = [
             <p class="muted small mb-0">{{ item.text }}</p>
           </article>
         </div>
+        <p class="mt-3">
+          Brokers must provide accurate contact and property details, confirm that they are
+          authorised to market the property, disclose their brokerage to prospective customers before
+          proceeding, and comply with applicable laws and platform terms. Brokers are responsible for
+          their own representations, customer arrangements and brokerage agreements.
+        </p>
         <div class="alert alert-info mt-3">
           Your posts appear on the site after our team approves them. You can see the status of each
           post under <strong>My listings</strong>.
@@ -82,9 +96,9 @@ const benefits = [
         <h3>Talk to our team</h3>
         <p class="muted small">
           Want to partner with us or list many properties? Leave your number, or call
-          <a :href="`tel:${CONTACT_PHONE_TEL}`"><strong>{{ CONTACT_PHONE_DISPLAY }}</strong></a>.
+          <a :href="`tel:${settings.phoneTel}`"><strong>{{ settings.contactPhone }}</strong></a>.
         </p>
-        <EnquiryForm source="BROKER" with-message submit-label="Request a call" />
+        <EnquiryForm source="BROKER" with-message submit-label="Submit" />
       </aside>
     </section>
   </div>

@@ -19,6 +19,7 @@ type Handlers struct {
 	Client   *handlers.ClientHandler
 	Admin    *handlers.AdminHandler
 	Lead     *handlers.LeadHandler
+	Site     *handlers.SiteHandler
 }
 
 // Deps carries the middleware and configuration the router needs.
@@ -45,7 +46,7 @@ func Register(e *echo.Echo, h Handlers, d Deps) {
 	v1 := e.Group("/api/v1")
 
 	registerAuth(v1, h, d, authLimit, otpLimit)
-	registerPublic(v1, h, d, publicLimit, leadLimit)
+	registerPublic(v1, h, d, publicLimit, leadLimit, otpLimit)
 	registerCustomer(v1, h, d)
 	registerClient(v1, h, d)
 	registerAdmin(v1, h, d)
@@ -77,7 +78,7 @@ func registerAuth(v1 *echo.Group, h Handlers, d Deps, authLimit, otpLimit echo.M
 // registerPublic mounts everything a visitor can reach without an account.
 // Optional auth is applied so responses can be personalised (favourite flags)
 // when a token happens to be present.
-func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit echo.MiddlewareFunc) {
+func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit, otpLimit echo.MiddlewareFunc) {
 	g := v1.Group("", d.Auth.Optional, publicLimit)
 
 	g.GET("/homepage", h.Public.Homepage)
@@ -118,6 +119,20 @@ func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit e
 	// A general requirement (homepage popup, broker and contact forms) goes to
 	// the administrators. Open to anonymous visitors, so it shares the limit.
 	g.POST("/leads", h.Lead.Create, leadLimit)
+
+	// Central contact details and which journeys are switched on.
+	g.GET("/settings", h.Site.Settings)
+
+	// A brochure is released only after the visitor verifies their email with
+	// a one-time code. No account is needed. Sending a code shares the OTP
+	// limit; the per-address throttle in the auth service applies as well.
+	g.POST("/properties/:key/brochure/code", h.Site.BrochureCode, otpLimit)
+	g.POST("/properties/:key/brochure/verify", h.Site.BrochureVerify, leadLimit)
+	g.GET("/properties/:key/brochure/download", h.Site.BrochureDownload)
+
+	// Career page.
+	g.GET("/careers", h.Site.Jobs)
+	g.POST("/careers/apply", h.Site.Apply, leadLimit)
 }
 
 // registerCustomer mounts the buyer account area.
@@ -232,6 +247,22 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.GET("/roles", h.Admin.ListRoles)
 
 	g.GET("/inquiries", h.Admin.ListInquiries)
+	// Every enquiry reaches the administrators first; they follow it up and
+	// decide whether to pass it on to the lister.
+	g.PUT("/inquiries/:id/status", h.Site.UpdateInquiryStatus)
+	g.PUT("/inquiries/:id/share", h.Site.ShareInquiry)
+
+	g.GET("/launch-stats", h.Site.LaunchStats)
+	g.PUT("/settings", h.Site.UpdateSettings)
+	g.GET("/brochure-requests", h.Site.BrochureRequests)
+	g.GET("/jobs", h.Site.AllJobs)
+	g.POST("/jobs", h.Site.CreateJob)
+	g.PUT("/jobs/:id", h.Site.UpdateJob)
+	g.DELETE("/jobs/:id", h.Site.DeleteJob)
+	g.GET("/job-applications", h.Site.Applications)
+	g.PUT("/job-applications/:id", h.Site.UpdateApplication)
+	g.GET("/job-applications/:id/resume", h.Site.Resume)
+	g.PUT("/clients/:id/poster-type", h.Site.SetPosterType)
 	g.GET("/leads", h.Lead.List)
 	g.PUT("/leads/:id", h.Lead.Update)
 

@@ -121,8 +121,19 @@ func (s *AdminService) Approve(ctx context.Context, id, adminID uint, req dto.Ap
 	switch p.PropertyStatus {
 	case models.PropertyStatusSubmitted, models.PropertyStatusUnderReview, models.PropertyStatusRejected:
 		// approvable
+	case models.PropertyStatusApproved:
+		// Approved but not yet published: approving again with Publish is how
+		// it goes live. Without Publish there is nothing to change.
+		if !req.Publish {
+			return Conflict("This listing is already approved. Choose Publish to make it live.")
+		}
+	case models.PropertyStatusPublished:
+		return Conflict("This listing is already approved and published")
 	default:
 		return Conflict("Only a submitted property can be approved")
+	}
+	if err := assertPublishable(p); err != nil {
+		return err
 	}
 
 	target := models.PropertyStatusApproved
@@ -152,6 +163,15 @@ func (s *AdminService) Approve(ctx context.Context, id, adminID uint, req dto.Ap
 	return nil
 }
 
+// assertPublishable refuses a project whose RERA review says it must not be
+// published.
+func assertPublishable(p *models.Property) error {
+	if p.RERADetails.VerificationStatus == models.RERAStatusRestricted {
+		return Conflict("RERA review marked this project Restricted / Do not publish. Change the RERA review first.")
+	}
+	return nil
+}
+
 // Reject sends a listing back to the builder with a reason.
 func (s *AdminService) Reject(ctx context.Context, id, adminID uint, req dto.RejectPropertyRequest, meta RequestMeta) error {
 	p, err := s.props.GetByID(ctx, id)
@@ -177,13 +197,27 @@ func (s *AdminService) Reject(ctx context.Context, id, adminID uint, req dto.Rej
 // VerifyRERA records the administrator decision on a registration number.
 func (s *AdminService) VerifyRERA(ctx context.Context, propertyID, adminID uint, req dto.VerifyRERARequest, meta RequestMeta) error {
 	status := models.RERAStatus(req.Status)
-	if err := s.props.SetRERAVerification(ctx, propertyID, status, adminID); err != nil {
+	note := strings.TrimSpace(req.Note)
+	// An exemption is accepted only on evidence, and the evidence is recorded.
+	if status == models.RERAStatusVerifiedExemption && len(note) < 5 {
+		return Invalid("Record the evidence you reviewed before marking a verified exemption")
+	}
+	if err := s.props.SetRERAVerification(ctx, propertyID, status, adminID, note); err != nil {
 		if errors.Is(err, repositories.ErrNotFound) {
-			return NotFound("This property has no RERA details to verify")
+			return NotFound("Property not found")
 		}
 		return Internal("update RERA verification", err)
 	}
-	s.audit(ctx, adminID, AuditRERAVerify, "property", propertyID, map[string]any{"status": req.Status}, meta)
+	// Restricted means do not publish: a live listing comes off the site.
+	if status == models.RERAStatusRestricted {
+		if p, err := s.props.GetByID(ctx, propertyID); err == nil && p.IsPublic() {
+			if err := s.props.ChangeStatus(ctx, propertyID, models.PropertyStatusUnderReview, adminID,
+				"Unpublished: RERA review marked it Restricted / Do not publish"); err != nil {
+				return Internal("unpublish restricted property", err)
+			}
+		}
+	}
+	s.audit(ctx, adminID, AuditRERAVerify, "property", propertyID, map[string]any{"status": req.Status, "note": note}, meta)
 	s.propSvc.InvalidateSearchCache(ctx)
 	return nil
 }

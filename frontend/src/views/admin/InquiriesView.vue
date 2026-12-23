@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GeneralEnquiries from '@/views/admin/GeneralEnquiries.vue'
 import { adminApi } from '@/services/api'
+import { useUiStore } from '@/stores/ui'
 import { INQUIRY_STATUS_VARIANT } from '@/utils/constants'
 import { formatDateTime, formatPrice, humanise } from '@/utils/format'
 import EmptyState from '@/components/feedback/EmptyState.vue'
@@ -11,6 +12,33 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 
 const route = useRoute()
 const router = useRouter()
+const ui = useUiStore()
+
+const STATUSES = ['NEW', 'CONTACTED', 'SITE_VISIT_SCHEDULED', 'NEGOTIATING', 'CLOSED_WON', 'CLOSED_LOST']
+
+// Every enquiry reaches the NestSpace team first. The lister sees it only
+// after it is passed on here.
+async function toggleShare(lead) {
+  const next = !lead.shared_with_client
+  try {
+    await adminApi.shareInquiry(lead.id, next)
+    lead.shared_with_client = next
+    ui.success(next ? 'Passed on to the lister' : 'Kept with the NestSpace team')
+  } catch (err) {
+    ui.error(err.message)
+  }
+}
+
+async function setStatus(lead, status) {
+  const previous = lead.status
+  lead.status = status
+  try {
+    await adminApi.updateInquiryStatus(lead.id, { status })
+  } catch (err) {
+    lead.status = previous
+    ui.error(err.message)
+  }
+}
 // General enquiries come from the site forms; property enquiries are about a
 // particular listing. The tab is in the URL so the menu can link to each.
 const tab = computed(() => (route.query.tab === 'general' ? 'general' : 'property'))
@@ -107,15 +135,17 @@ onMounted(() => {
             <th>Source</th>
             <th>Received</th>
             <th>Status</th>
+            <th>Lister</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="lead in items" :key="lead.id">
             <td>
               <strong>{{ lead.name }}</strong>
-              <!-- Contact details stay visible to administrators only; the
-                   builder sees them for their own leads in their portal. -->
-              <div class="tiny muted">{{ lead.mobile }}</div>
+              <!-- The lister sees these only once the enquiry is passed on. -->
+              <div class="tiny"><a :href="`tel:${lead.mobile}`">{{ lead.mobile }}</a></div>
+              <div v-if="lead.email" class="tiny muted">{{ lead.email }}</div>
+              <div v-if="lead.message" class="tiny muted message">{{ lead.message }}</div>
             </td>
             <td class="small">{{ lead.property?.name || '-' }}</td>
             <td class="small">
@@ -125,9 +155,17 @@ onMounted(() => {
             <td class="tiny">{{ lead.source }}</td>
             <td class="tiny">{{ formatDateTime(lead.created_at) }}</td>
             <td>
-              <span class="badge" :class="`badge-${INQUIRY_STATUS_VARIANT[lead.status] || 'neutral'}`">
+              <select class="select select-sm" :value="lead.status" @change="setStatus(lead, $event.target.value)">
+                <option v-for="s in STATUSES" :key="s" :value="s">{{ humanise(s) }}</option>
+              </select>
+              <span class="badge mt-1" :class="`badge-${INQUIRY_STATUS_VARIANT[lead.status] || 'neutral'}`">
                 {{ humanise(lead.status) }}
               </span>
+            </td>
+            <td>
+              <button class="btn btn-sm" :class="lead.shared_with_client ? 'btn-outline' : 'btn-primary'" @click="toggleShare(lead)">
+                {{ lead.shared_with_client ? 'Shared · undo' : 'Pass to lister' }}
+              </button>
             </td>
           </tr>
         </tbody>
@@ -143,6 +181,7 @@ onMounted(() => {
 .tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--ink-100); border-radius: var(--radius); }
 .tab { padding: 8px 16px; border: 0; border-radius: var(--radius-sm); background: none; font-weight: 600; color: var(--ink-600); cursor: pointer; }
 .tab.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }
+.message { max-width: 280px; white-space: pre-line; }
 .toolbar { display: grid; grid-template-columns: 1fr 210px auto; gap: 10px; padding: 14px; margin-bottom: 16px; }
 
 @media (max-width: 700px) {

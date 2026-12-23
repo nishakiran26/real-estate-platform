@@ -29,6 +29,7 @@ func StartExpirySweep(cfg *config.Config, db *gorm.DB) func() {
 	expiry := services.NewExpiryService(
 		repositories.NewPropertyRepository(db),
 		repositories.NewAccountRepository(db),
+		cfg.Rental.ResaleListingDays,
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
