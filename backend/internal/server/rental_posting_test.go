@@ -3,6 +3,7 @@ package server_test
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func rentalPayload(cityID, localityID uint, name string, rent float64) map[strin
 		"locality_id":         localityID,
 		"address":             "Datta Mandir Road, Wakad",
 		"pincode":             "411057",
-		"description":         "A bright 2 BHK with covered parking, close to the Hinjawadi bridge.",
+		"description":         "A bright 2 BHK close to the Hinjawadi bridge. A bright and airy home in a well kept society with covered parking, lift, power backup and round the clock security. Schools, hospitals, shops and the main road are within a short walk of the gate.",
 		"configurations": []map[string]any{
 			{"name": "2 BHK", "carpet_area": 850, "bedrooms": 2, "bathrooms": 2, "balconies": 1},
 		},
@@ -152,9 +153,10 @@ func TestRentalSubmissionDoesNotRequireRERA(t *testing.T) {
 	}
 }
 
-// A sale listing still needs its RERA number: the rental exemption must not
-// weaken the existing rule.
-func TestSaleSubmissionStillRequiresRERA(t *testing.T) {
+// An individual sale listing needs no RERA number of its own: only builder
+// projects, which an administrator posts, must carry one. (See
+// TestAProjectStillNeedsItsRERANumber for the project rule.)
+func TestIndividualSaleNeedsNoRERA(t *testing.T) {
 	env := setup(t)
 	cityID, localityID := env.seedLocation(t)
 	builderToken, _ := env.register(t, "client", "reraneed@example.com", "9800000403", "RERA Needed")
@@ -168,27 +170,37 @@ func TestSaleSubmissionStillRequiresRERA(t *testing.T) {
 
 	res := env.do(t, http.MethodPost,
 		fmt.Sprintf("/api/v1/client/properties/%d/submit", propertyID), builderToken, nil)
-	if res.Status == http.StatusOK {
-		t.Error("a sale listing without a RERA number was accepted for review")
+	if res.Status != http.StatusOK {
+		t.Errorf("an individual sale without a RERA number was refused: %d (%s)", res.Status, res.Message)
 	}
 }
 
+// A rental can be saved as a draft before the rent is known (the form saves
+// step by step), but it cannot be submitted without one, and the refusal says so.
 func TestRentalRequiresRent(t *testing.T) {
 	env := setup(t)
 	cityID, localityID := env.seedLocation(t)
 	token := env.registerOwner(t, "norent@example.com", "9800000404", "No Rent")
 
-	payload := rentalPayload(cityID, localityID, "No Rent Flat", 0)
-	delete(payload, "rental")
-
-	res := env.do(t, http.MethodPost, "/api/v1/client/properties", token, payload)
-	if res.Status == http.StatusCreated {
-		t.Error("a rental was created with no rental terms at all")
-	}
-
-	withZero := rentalPayload(cityID, localityID, "Zero Rent Flat", 0)
-	if res := env.do(t, http.MethodPost, "/api/v1/client/properties", token, withZero); res.Status == http.StatusCreated {
-		t.Error("a rental was created with a zero monthly rent")
+	noTerms := rentalPayload(cityID, localityID, "No Rent Flat", 0)
+	delete(noTerms, "rental")
+	for name, payload := range map[string]map[string]any{
+		"no rental terms": noTerms,
+		"a zero rent":     rentalPayload(cityID, localityID, "Zero Rent Flat", 0),
+	} {
+		created := env.do(t, http.MethodPost, "/api/v1/client/properties", token, payload)
+		if created.Status != http.StatusCreated {
+			t.Fatalf("a draft with %s was not saved: %d (%s)", name, created.Status, created.Message)
+		}
+		id := int(created.Data["id"].(float64))
+		env.uploadImage(t, id, token)
+		res := env.do(t, http.MethodPost, fmt.Sprintf("/api/v1/client/properties/%d/submit", id), token, nil)
+		if res.Status != http.StatusBadRequest {
+			t.Errorf("a rental with %s was submitted: %d", name, res.Status)
+		}
+		if !strings.Contains(res.Message, "monthly rent") {
+			t.Errorf("refusal for %s does not mention the rent: %q", name, res.Message)
+		}
 	}
 }
 
@@ -219,9 +231,15 @@ func TestSaleConfigurationStillRequiresAPrice(t *testing.T) {
 		{"name": "2 BHK", "carpet_area": 850, "bedrooms": 2, "price": 0},
 	}
 
-	res := env.do(t, http.MethodPost, "/api/v1/client/properties", builderToken, payload)
-	if res.Status == http.StatusCreated {
-		t.Error("a sale listing was created with a zero-priced configuration")
+	created := env.do(t, http.MethodPost, "/api/v1/client/properties", builderToken, payload)
+	if created.Status != http.StatusCreated {
+		t.Fatalf("a draft without a price was not saved: %d (%s)", created.Status, created.Message)
+	}
+	id := int(created.Data["id"].(float64))
+	env.uploadImage(t, id, builderToken)
+	res := env.do(t, http.MethodPost, fmt.Sprintf("/api/v1/client/properties/%d/submit", id), builderToken, nil)
+	if res.Status != http.StatusBadRequest || !strings.Contains(res.Message, "price") {
+		t.Errorf("a sale listing with a zero-priced configuration was submitted: %d (%s)", res.Status, res.Message)
 	}
 }
 

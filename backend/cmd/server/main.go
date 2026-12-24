@@ -69,6 +69,9 @@ func main() {
 	// Stale rentals are retired on a timer as well as on demand.
 	stopSweep := server.StartExpirySweep(cfg, db)
 	defer stopSweep()
+	// Follow-up reminders and the Google Sheets copy of the CRM.
+	stopCRM := server.StartCRMWorker(cfg, db)
+	defer stopCRM()
 
 	go func() {
 		addr := ":" + cfg.Server.Port

@@ -45,6 +45,20 @@ async function setVerification(client, level) {
   }
 }
 
+// Owner or broker, as checked by the team. The public listing label follows
+// this: "Owner listing" appears only once an owner is verified, and a broker
+// can never appear as an owner.
+async function setPosterType(client, profileType, verified) {
+  try {
+    const res = await adminApi.setPosterType(client.id, { profile_type: profileType, verified })
+    Object.assign(client, res.data || { profile_type: profileType, poster_type_verified: verified })
+    ui.success(verified ? `Verified as ${humanise(profileType)}` : 'Poster type updated')
+  } catch (err) {
+    ui.error(err.message)
+    load(meta.value?.page || 1)
+  }
+}
+
 async function load(page = 1) {
   loading.value = true
   error.value = ''
@@ -97,6 +111,7 @@ onMounted(() => load())
             <th>Contact</th>
             <th>Company RERA</th>
             <th>Verification</th>
+            <th>Posted as</th>
             <th class="num">Projects</th>
             <th>Joined</th>
             <th></th>
@@ -127,7 +142,25 @@ onMounted(() => load())
                   {{ level.label }}
                 </option>
               </select>
-              <div class="tiny muted">{{ humanise(client.profile_type) }}</div>
+            </td>
+            <td>
+              <select
+                class="select select-sm"
+                :value="client.profile_type"
+                @change="setPosterType(client, $event.target.value, client.poster_type_verified)"
+              >
+                <option value="OWNER">Owner</option>
+                <option value="AGENT">Broker</option>
+                <option value="BUILDER">Builder</option>
+              </select>
+              <label class="check tiny mt-1">
+                <input
+                  type="checkbox"
+                  :checked="client.poster_type_verified"
+                  @change="setPosterType(client, client.profile_type, $event.target.checked)"
+                />
+                <span>Checked</span>
+              </label>
             </td>
             <td class="num">{{ client.total_properties }}</td>
             <td class="tiny">{{ formatDate(client.created_at) }}</td>

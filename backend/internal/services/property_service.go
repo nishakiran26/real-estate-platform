@@ -14,6 +14,7 @@ import (
 	"github.com/rera/property-platform/backend/internal/dto"
 	"github.com/rera/property-platform/backend/internal/models"
 	"github.com/rera/property-platform/backend/internal/repositories"
+	"github.com/rera/property-platform/backend/internal/storage"
 	"github.com/rera/property-platform/backend/pkg/logger"
 	"github.com/rera/property-platform/backend/pkg/utils"
 )
@@ -30,6 +31,11 @@ type PropertyService struct {
 	engage   repositories.EngagementRepository
 	cache    *cache.Client
 	cfg      *config.Config
+
+	// Changes to live listings that wait for approval (SetReviewSupport).
+	revisions repositories.RevisionRepository
+	users     repositories.UserRepository
+	store     storage.Storage
 }
 
 func NewPropertyService(
@@ -53,6 +59,7 @@ func (s *PropertyService) ListPublic(ctx context.Context, q dto.PropertyListQuer
 	}
 
 	filter, page, perPage := s.buildFilter(q, nil)
+	filter.LiveCitiesOnly = true
 
 	// Rented and withdrawn listings never appear in search, whatever their
 	// approval status. Existing sale listings are all AVAILABLE, so this changes
@@ -118,7 +125,7 @@ func (s *PropertyService) GetPublicBySlug(ctx context.Context, slug string, view
 		// Unpublished listings must not be discoverable by guessing slugs.
 		return nil, NotFound("Property not found")
 	}
-	resp := ToPropertyResponse(p)
+	resp := publicView(ToPropertyResponse(p))
 	if viewerID != nil {
 		if fav, err := s.engage.IsFavorite(ctx, *viewerID, p.ID); err == nil {
 			resp.IsFavorite = fav
@@ -139,13 +146,38 @@ func (s *PropertyService) GetPublicByID(ctx context.Context, id uint, viewerID *
 	if !p.IsPublic() {
 		return nil, NotFound("Property not found")
 	}
-	resp := ToPropertyResponse(p)
+	resp := publicView(ToPropertyResponse(p))
 	if viewerID != nil {
 		if fav, err := s.engage.IsFavorite(ctx, *viewerID, p.ID); err == nil {
 			resp.IsFavorite = fav
 		}
 	}
 	return &resp, nil
+}
+
+// publicView strips what a visitor must not receive: a brochure's address,
+// which is released only after the email code is verified, and the
+// administrator's RERA review note.
+func publicView(resp dto.PropertyResponse) dto.PropertyResponse {
+	// Photos added to a live listing appear once its changes are approved.
+	live := resp.Media[:0:0]
+	for _, m := range resp.Media {
+		if !m.PendingReview {
+			live = append(live, m)
+		}
+	}
+	resp.Media = live
+	resp.CoverImage = coverOf(live)
+	resp.PendingRevision = nil
+	for i := range resp.Documents {
+		if resp.Documents[i].DocType == string(models.DocBrochure) {
+			resp.Documents[i].FileURL = ""
+		}
+	}
+	if resp.RERADetails != nil {
+		resp.RERADetails.ReviewNote = ""
+	}
+	return resp
 }
 
 // Similar returns comparable listings for the detail page.
@@ -195,7 +227,7 @@ func (s *PropertyService) Compare(ctx context.Context, ids []uint) ([]dto.Proper
 		if !props[i].IsPublic() {
 			continue
 		}
-		out = append(out, ToPropertyResponse(&props[i]))
+		out = append(out, publicView(ToPropertyResponse(&props[i])))
 	}
 	if len(out) == 0 {
 		return nil, NotFound("None of the selected properties are available")
@@ -267,6 +299,23 @@ func (s *PropertyService) LatestRentals(ctx context.Context, limit int) ([]dto.P
 
 // ListForClient returns a builder's own listings in any workflow state.
 func (s *PropertyService) ListForClient(ctx context.Context, clientID uint, q dto.AdminPropertyListQuery) ([]dto.PropertyCard, *dto.Meta, error) {
+	cards, meta, err := s.listForClient(ctx, clientID, q)
+	if err != nil || s.revisions == nil || len(cards) == 0 {
+		return cards, meta, err
+	}
+	ids := make([]uint, 0, len(cards))
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+	}
+	if pending, perr := s.revisions.PendingFor(ctx, ids); perr == nil {
+		for i := range cards {
+			cards[i].HasPendingChanges = pending[cards[i].ID] != nil
+		}
+	}
+	return cards, meta, nil
+}
+
+func (s *PropertyService) listForClient(ctx context.Context, clientID uint, q dto.AdminPropertyListQuery) ([]dto.PropertyCard, *dto.Meta, error) {
 	page, perPage := normalizePage(q.Page, q.PerPage)
 	filter := repositories.PropertyFilter{
 		ClientID: clientID,
@@ -289,30 +338,78 @@ func (s *PropertyService) ListForClient(ctx context.Context, clientID uint, q dt
 	return ToPropertyCards(props), newMeta(page, perPage, total), nil
 }
 
-// GetForClient loads one of the builder's own listings, in any state.
+// GetForClient loads one of the caller's own listings, in any state. An
+// administrator (clientID 0) can load any listing. "Not yours" and "does not
+// exist" give the same answer.
+// A live listing with changes waiting for approval comes back with those
+// changes applied, and the list of them, so the owner keeps editing what they
+// last saved.
 func (s *PropertyService) GetForClient(ctx context.Context, id, clientID uint) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
+	p, err := s.loadOwned(ctx, id, clientID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			// Do not distinguish "not yours" from "does not exist".
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
+		return nil, err
+	}
+	if preview, ok := s.previewForOwner(ctx, p); ok {
+		return preview, nil
 	}
 	resp := ToPropertyResponse(p)
 	return &resp, nil
 }
 
-// Create adds a listing in DRAFT state for the given builder.
+// Create adds a listing in DRAFT state for an owner, broker or builder account.
+// It is always an individual property: only an administrator creates projects.
 func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req dto.CreatePropertyRequest) (*dto.PropertyResponse, error) {
+	return s.create(ctx, clientID, userID, req, false)
+}
+
+// CreateAsAdmin adds a listing owned by the platform itself. The administrator
+// is given a house listing account the first time, so admin listings flow
+// through the same ownership, lead and media paths as everyone else's.
+func (s *PropertyService) CreateAsAdmin(ctx context.Context, adminID uint, req dto.CreatePropertyRequest) (*dto.PropertyResponse, error) {
+	clientID, err := s.houseAccount(ctx, adminID)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.create(ctx, clientID, adminID, req, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.props.SetProvenance(ctx, created.ID, models.PostedByAdmin, nil); err != nil {
+		return nil, Internal("record listing provenance", err)
+	}
+	return s.reload(ctx, created.ID, 0)
+}
+
+// houseAccount returns the administrator's own listing account, creating it on
+// first use.
+func (s *PropertyService) houseAccount(ctx context.Context, adminID uint) (uint, error) {
+	if client, err := s.accounts.GetClientByUserID(ctx, adminID); err == nil && client != nil {
+		return client.ID, nil
+	}
+	client := &models.Client{
+		UserID: adminID, CompanyName: s.cfg.App.Name,
+		ProfileType:       models.ProfileBuilder,
+		VerificationLevel: models.VerificationAdmin,
+	}
+	if err := s.accounts.CreateClient(ctx, client); err != nil {
+		return 0, Internal("create house listing account", err)
+	}
+	return client.ID, nil
+}
+
+// create is the shared body of Create and CreateAsAdmin. asAdmin lifts the two
+// rules that apply to everyone else: a listing may be a project, and it may be
+// placed in a city that is not live yet.
+func (s *PropertyService) create(ctx context.Context, clientID, userID uint, req dto.CreatePropertyRequest, asAdmin bool) (*dto.PropertyResponse, error) {
 	city, locality, err := s.resolveLocation(ctx, req.CityID, req.LocalityID)
 	if err != nil {
 		return nil, err
 	}
-	if len(req.Configurations) == 0 {
-		return nil, Invalid("Add at least one unit configuration")
+	if !asAdmin && !city.IsLive {
+		return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 	}
-
+	// A draft can be saved one step at a time; what a listing must have is
+	// checked when it is submitted.
 	purpose := models.PurposeBuy
 	if strings.EqualFold(req.Purpose, string(models.PurposeRent)) {
 		purpose = models.PurposeRent
@@ -333,25 +430,50 @@ func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req
 		}
 	}
 
+	isProject := asAdmin && req.IsProject && purpose == models.PurposeBuy
+	name := strings.TrimSpace(req.Name)
+	if !isProject {
+		// Owner and broker listing titles are always shown in capitals.
+		name = strings.ToUpper(name)
+		if err := checkConfigurationNames(req.Configurations, nil); err != nil {
+			return nil, err
+		}
+	}
+	tags, err := constructionTags(req.ConstructionStatus, req.ConstructionTags, asAdmin && req.ConstructionTagsOverride)
+	if err != nil {
+		return nil, err
+	}
+	// Coordinates are no longer typed in; the locality's own position puts
+	// the map pin in the right area.
+	lat, lng := req.Latitude, req.Longitude
+	if lat == 0 && lng == 0 {
+		lat, lng = locality.Latitude, locality.Longitude
+	}
+
 	p := &models.Property{
 		ClientID: clientID, UserID: userID,
-		Name: strings.TrimSpace(req.Name), Slug: slug,
-		ProjectName: req.ProjectName, BuilderName: builderName,
+		Name: name, Slug: slug,
+		ConstructionTags:         tags,
+		ConstructionTagsOverride: asAdmin && req.ConstructionTagsOverride,
+		BrokerageDetails:         strings.TrimSpace(req.BrokerageDetails),
+		ProjectName:              req.ProjectName, BuilderName: builderName,
 		PropertyType:       models.PropertyType(req.PropertyType),
 		ConstructionStatus: models.ConstructionStatus(req.ConstructionStatus),
 		PropertyStatus:     models.PropertyStatusDraft,
 		CityID:             city.ID, LocalityID: locality.ID,
 		Address: req.Address, Pincode: req.Pincode,
-		Latitude: req.Latitude, Longitude: req.Longitude,
+		Latitude: lat, Longitude: lng,
 		Description:        req.Description,
 		Purpose:            purpose,
 		AvailabilityStatus: models.AvailabilityAvailable,
 		PostedByType:       s.postedByType(ctx, clientID),
+		// A project is a development for sale, and only an administrator says so.
+		IsProject: isProject,
 	}
-	// Rentals go stale, so they carry an expiry from the day they are created.
-	// Sale listings leave it nil and never expire.
-	if purpose == models.PurposeRent {
-		expiry := time.Now().AddDate(0, 0, s.listingDays())
+	// Rentals and resale listings go stale, so they carry an expiry from the
+	// day they are created. Builder projects leave it nil and never expire.
+	if purpose == models.PurposeRent || !p.IsProject {
+		expiry := time.Now().AddDate(0, 0, s.listingDays(purpose))
 		p.ListingExpiryDate = &expiry
 	}
 	if d, err := parseDate(req.PossessionDate); err != nil {
@@ -380,22 +502,86 @@ func (s *PropertyService) Create(ctx context.Context, clientID, userID uint, req
 	if err := s.accounts.RefreshClientPropertyCount(ctx, clientID); err != nil {
 		logger.Log.Warn("could not refresh client property count", "client_id", clientID, "error", err)
 	}
-	return s.GetForClient(ctx, p.ID, clientID)
+	return s.reload(ctx, p.ID, clientID)
 }
 
-// Update edits a listing the builder owns. Editing a published listing sends it
-// back for review so changes cannot bypass approval.
+// Update edits a listing the caller owns. Editing a published listing sends it
+// back for review so changes cannot bypass approval; an administrator
+// (clientID 0) may edit any listing and their edits stay live.
 func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint, req dto.UpdatePropertyRequest) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
+	isAdmin := clientID == 0
+	p, err := s.loadOwned(ctx, id, clientID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
+		return nil, err
+	}
+	// Changes to a live listing wait for approval while the approved version
+	// stays on the website; the reviewer may edit it directly.
+	if !isAdmin && s.revisions != nil && isLive(p.PropertyStatus) {
+		return s.proposeChanges(ctx, p, clientID, userID, req)
+	}
+	var (
+		before map[string]string
+		names  map[uint]string
+	)
+	awaiting := !isAdmin && s.revisions != nil &&
+		(p.PropertyStatus == models.PropertyStatusSubmitted || p.PropertyStatus == models.PropertyStatusUnderReview)
+	if awaiting {
+		names = s.amenityNames(ctx)
+		before = snapshot(p, nil, names)
+	}
+	w, err := s.applyUpdate(ctx, p, req, isAdmin)
+	if err != nil {
+		return nil, err
+	}
+	// Without the review queue for live changes (not wired), a published
+	// listing that changes returns to the review queue instead.
+	if !isAdmin && s.revisions == nil && isLive(p.PropertyStatus) {
+		p.PropertyStatus = models.PropertyStatusSubmitted
+	}
+	if err := s.props.Update(ctx, w); err != nil {
+		return nil, Internal("update property", err)
+	}
+	s.invalidateSearchCache(ctx)
+	if awaiting {
+		s.noteEditInReview(ctx, p, userID, diffSnapshots(before, snapshot(p, &w, names)))
+	}
+	return s.reload(ctx, p.ID, clientID)
+}
+
+// applyUpdate writes the edit request onto p in memory and returns what to
+// save. Nothing is stored, so it also previews pending changes.
+func (s *PropertyService) applyUpdate(ctx context.Context, p *models.Property, req dto.UpdatePropertyRequest, isAdmin bool) (repositories.PropertyWrite, error) {
+	if req.IsProject != nil && isAdmin {
+		p.IsProject = *req.IsProject && p.Purpose == models.PurposeBuy
 	}
 
 	if req.Name != nil && strings.TrimSpace(*req.Name) != p.Name {
 		p.Name = strings.TrimSpace(*req.Name)
+	}
+	if !p.IsProject {
+		p.Name = strings.ToUpper(p.Name)
+	}
+	if req.BrokerageDetails != nil {
+		p.BrokerageDetails = strings.TrimSpace(*req.BrokerageDetails)
+	}
+	if req.ConstructionStatus != nil || req.ConstructionTags != nil || req.ConstructionTagsOverride != nil {
+		primary := string(p.ConstructionStatus)
+		if req.ConstructionStatus != nil {
+			primary = *req.ConstructionStatus
+		}
+		override := p.ConstructionTagsOverride
+		if req.ConstructionTagsOverride != nil && isAdmin {
+			override = *req.ConstructionTagsOverride
+		}
+		extra := req.ConstructionTags
+		if extra == nil {
+			extra = splitTags(p.ConstructionTags)
+		}
+		tags, err := constructionTags(primary, extra, override)
+		if err != nil {
+			return repositories.PropertyWrite{}, err
+		}
+		p.ConstructionTags, p.ConstructionTagsOverride = tags, override
 	}
 	if req.ProjectName != nil {
 		p.ProjectName = *req.ProjectName
@@ -419,10 +605,18 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		}
 		city, locality, err := s.resolveLocation(ctx, cityID, localityID)
 		if err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
+		if !isAdmin && !city.IsLive && city.ID != p.CityID {
+			return repositories.PropertyWrite{}, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
+		}
+		moved := locality.ID != p.LocalityID
 		p.CityID, p.LocalityID = city.ID, locality.ID
 		p.City, p.Locality = *city, *locality
+		// The map pin follows the locality unless coordinates were sent.
+		if (moved || (p.Latitude == 0 && p.Longitude == 0)) && req.Latitude == nil && req.Longitude == nil {
+			p.Latitude, p.Longitude = locality.Latitude, locality.Longitude
+		}
 	}
 	if req.Address != nil {
 		p.Address = *req.Address
@@ -442,7 +636,7 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 	if req.PossessionDate != nil {
 		d, err := parseDate(*req.PossessionDate)
 		if err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
 		p.PossessionDate = d
 	}
@@ -453,72 +647,67 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		p.MetaDescription = *req.MetaDescription
 	}
 
-	// A published listing that changes returns to the review queue.
-	if p.PropertyStatus == models.PropertyStatusApproved || p.PropertyStatus == models.PropertyStatusPublished {
-		p.PropertyStatus = models.PropertyStatusSubmitted
-	}
-
 	var configs []models.PropertyConfiguration
 	if req.Configurations != nil {
 		if len(req.Configurations) == 0 {
-			return nil, Invalid("A property must keep at least one unit configuration")
+			return repositories.PropertyWrite{}, Invalid("A property must keep at least one unit configuration")
 		}
 		if err := validatePurposePayload(p.Purpose, req.Configurations, req.Rental); err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
+		}
+		if !p.IsProject {
+			// Names already on the listing stay valid, so an older listing can
+			// still be edited.
+			if err := checkConfigurationNames(req.Configurations, p.Configurations); err != nil {
+				return repositories.PropertyWrite{}, err
+			}
 		}
 		configs = toConfigModels(req.Configurations)
 	}
 	rera, err := toRERAModel(req.RERA)
 	if err != nil {
-		return nil, err
+		return repositories.PropertyWrite{}, err
 	}
 	rental, err := toRentalModel(req.Rental)
 	if err != nil {
-		return nil, err
+		return repositories.PropertyWrite{}, err
 	}
 	// Rental terms only mean something on a rental listing; silently writing
 	// them onto a sale listing would put it in an inconsistent state.
 	if rental != nil && p.Purpose != models.PurposeRent {
-		return nil, Invalid("Rental terms can only be set on a listing offered for rent")
+		return repositories.PropertyWrite{}, Invalid("Rental terms can only be set on a listing offered for rent")
 	}
 
-	if err := s.props.Update(ctx, repositories.PropertyWrite{
+	return repositories.PropertyWrite{
 		Property: p, Configurations: configs, AmenityIDs: req.AmenityIDs,
 		RERA: rera, Rental: rental,
-	}); err != nil {
-		return nil, Internal("update property", err)
-	}
-	s.invalidateSearchCache(ctx)
-	return s.GetForClient(ctx, p.ID, clientID)
+	}, nil
 }
 
-// Delete removes a listing the builder owns.
+// Delete removes a listing the caller owns; an administrator (clientID 0) may
+// remove any listing.
 func (s *PropertyService) Delete(ctx context.Context, id, clientID uint) error {
-	if _, err := s.props.GetForOwner(ctx, id, clientID); err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return NotFound("Property not found")
-		}
-		return Internal("load property", err)
+	p, err := s.loadOwned(ctx, id, clientID)
+	if err != nil {
+		return err
 	}
 	if err := s.props.Delete(ctx, id); err != nil {
 		return Internal("delete property", err)
 	}
-	if err := s.accounts.RefreshClientPropertyCount(ctx, clientID); err != nil {
-		logger.Log.Warn("could not refresh client property count", "client_id", clientID, "error", err)
+	if err := s.accounts.RefreshClientPropertyCount(ctx, p.ClientID); err != nil {
+		logger.Log.Warn("could not refresh client property count", "client_id", p.ClientID, "error", err)
 	}
 	s.invalidateSearchCache(ctx)
 	return nil
 }
 
 // Submit moves a draft or rejected listing into the review queue after checking
-// that it carries enough information to be reviewed.
+// that it carries enough information to be reviewed. An administrator's own
+// listing (clientID 0) needs no review and is published straight away.
 func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint) (*dto.PropertyResponse, error) {
-	p, err := s.props.GetForOwner(ctx, id, clientID)
+	p, err := s.loadOwned(ctx, id, clientID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrNotFound) {
-			return nil, NotFound("Property not found")
-		}
-		return nil, Internal("load property", err)
+		return nil, err
 	}
 	switch p.PropertyStatus {
 	case models.PropertyStatusDraft, models.PropertyStatusRejected:
@@ -531,42 +720,88 @@ func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint)
 	if err := validateForSubmission(p); err != nil {
 		return nil, err
 	}
+	if clientID == 0 {
+		if err := assertPublishable(p); err != nil {
+			return nil, err
+		}
+		if err := s.props.ChangeStatus(ctx, id, models.PropertyStatusPublished, userID, "Published by administrator"); err != nil {
+			return nil, Internal("publish property", err)
+		}
+		s.invalidateSearchCache(ctx)
+		return s.reload(ctx, id, clientID)
+	}
 	if err := s.props.ChangeStatus(ctx, id, models.PropertyStatusSubmitted, userID, "Submitted for review"); err != nil {
 		return nil, Internal("submit property", err)
 	}
 	return s.GetForClient(ctx, id, clientID)
 }
 
-// validateForSubmission enforces the completeness rules a reviewer relies on.
+// MissingItem is one thing a listing needs before it can be submitted, with
+// the form step where it is entered, so the form can take the person there.
+type MissingItem struct {
+	Step    string `json:"step"`
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// validateForSubmission enforces the completeness rules a reviewer relies on,
+// and lists everything missing at once rather than one item per attempt.
 func validateForSubmission(p *models.Property) error {
-	var missing []string
-	if len(p.Configurations) == 0 {
-		missing = append(missing, "at least one unit configuration")
+	var missing []MissingItem
+	add := func(step, field, message string) {
+		missing = append(missing, MissingItem{Step: step, Field: field, Message: message})
 	}
-	if strings.TrimSpace(p.Description) == "" {
-		missing = append(missing, "a project description")
-	}
-	if strings.TrimSpace(p.Address) == "" {
-		missing = append(missing, "the site address")
-	}
-	if !hasListingImage(p.Media) {
-		missing = append(missing, "at least one property image")
+	what := "property"
+	if p.IsProject {
+		what = "project"
 	}
 
-	// RERA registration applies to projects offered for sale. An individual
-	// letting a flat has no project registration, so demanding one would make
-	// rental listings impossible to submit.
+	if p.Client.ProfileType == models.ProfileAgent && strings.TrimSpace(p.BrokerageDetails) == "" {
+		add("basics", "brokerage_details", "your brokerage (for example \"1 month's rent\"); brokers must disclose it")
+	}
+	if strings.TrimSpace(p.Address) == "" {
+		add("basics", "address", "the "+what+" address")
+	}
+	if n := WordCount(p.Description); n == 0 {
+		add("basics", "description", fmt.Sprintf("a description of the %s (at least %d words)", what, MinDescriptionWords))
+	} else if n < MinDescriptionWords {
+		add("basics", "description", fmt.Sprintf("a longer description: at least %d words (it has %d)", MinDescriptionWords, n))
+	}
+	if len(p.Configurations) == 0 {
+		add("configurations", "configurations", "the configuration (1 BHK, 2 BHK …)")
+	}
 	if p.Purpose == models.PurposeRent {
 		if p.RentalDetails == nil || p.RentalDetails.MonthlyRent <= 0 {
-			missing = append(missing, "the monthly rent")
+			add("configurations", "rental.monthly_rent", "the monthly rent")
 		}
-	} else if p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "" {
-		missing = append(missing, "the RERA registration number")
+	} else {
+		for i, c := range p.Configurations {
+			if c.Price <= 0 {
+				add("configurations", fmt.Sprintf("configurations[%d].price", i), "the price of "+c.Name)
+			}
+		}
+		// RERA registration applies to builder projects. An owner reselling
+		// one flat has no project registration of their own to give.
+		if p.IsProject && (p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "") {
+			add("rera", "rera.registration_number", "the RERA registration number")
+		}
 	}
-	if len(missing) > 0 {
-		return Invalid("Before submitting, please add " + joinWithAnd(missing) + ".")
+	if !hasListingImage(p.Media) {
+		add("media", "media", "at least one photo of the "+what+" (a floor plan or map alone is not enough)")
 	}
-	return nil
+
+	if len(missing) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(missing))
+	for _, m := range missing {
+		parts = append(parts, m.Message)
+	}
+	return &Error{
+		Kind:    KindInvalid,
+		Message: "Before submitting, please add " + joinWithAnd(parts) + ".",
+		Data:    map[string]any{"missing": missing},
+	}
 }
 
 // StatusHistory returns the approval trail for a listing the caller may see.
@@ -644,6 +879,9 @@ func (s *PropertyService) buildFilter(q dto.PropertyListQuery, statuses []models
 	}
 	if b := parseBool(q.RERAVerified); b != nil {
 		f.IsRERAVerified = b
+	}
+	if b := parseBool(q.Project); b != nil {
+		f.IsProject = b
 	}
 	if q.PossessionBefore != "" {
 		if d, err := time.Parse("2006-01-02", q.PossessionBefore); err == nil {
@@ -846,6 +1084,16 @@ func toRERAModel(req *dto.RERARequest) (*models.RERADetails, error) {
 	return r, nil
 }
 
+// The fewest words a description may have. The frontend shows the same
+// numbers (frontend/src/utils/words.js); change both together.
+const (
+	MinDescriptionWords    = 30 // a property or project description, checked on submission
+	MinJobDescriptionWords = 20 // a vacancy's role description
+)
+
+// WordCount counts the words in s, as the form's counter does.
+func WordCount(s string) int { return len(strings.Fields(s)) }
+
 func parseDate(s string) (*time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -953,30 +1201,100 @@ func joinWithAnd(items []string) string {
 // validatePurposePayload enforces the rules that depend on the purpose, which a
 // struct tag cannot express: a sale listing needs a price on every unit, and a
 // rental needs its rent.
+// validatePurposePayload checks what is wrong whenever it is saved. Missing
+// prices and rent are allowed on a draft and reported on submission.
 func validatePurposePayload(purpose models.PropertyPurpose, configs []dto.ConfigurationRequest, rental *dto.RentalRequest) error {
 	if purpose == models.PurposeRent {
-		if rental == nil {
-			return Invalid("Add the rental terms, starting with the monthly rent")
-		}
-		if rental.MonthlyRent <= 0 {
-			return Invalid("Enter the monthly rent")
-		}
-		if rental.MaxLeaseMonths > 0 && rental.MaxLeaseMonths < rental.MinLeaseMonths {
-			return Invalid("The maximum lease cannot be shorter than the minimum")
+		if rental != nil && rental.MaxLeaseMonths > 0 && rental.MaxLeaseMonths < rental.MinLeaseMonths {
+			return Invalid("Maximum lease cannot be shorter than the minimum lease")
 		}
 		return nil
-	}
-
-	// Sale listings price each unit configuration.
-	for _, c := range configs {
-		if c.Price <= 0 {
-			return Invalid("Enter a price for every configuration, including " + c.Name)
-		}
 	}
 	if rental != nil {
 		return Invalid("Rental terms can only be set on a listing offered for rent")
 	}
 	return nil
+}
+
+// ConfigurationOptions is the fixed list an owner or broker picks a unit
+// type from, replacing a free-text name.
+var ConfigurationOptions = []string{
+	"1 BHK", "2 BHK", "2.5 BHK", "3 BHK", "3.5 BHK", "4 BHK", "4.5 BHK", "5 BHK",
+	"Bungalow", "Villa", "Plot",
+}
+
+// checkConfigurationNames requires each unit to be one of the fixed options.
+// Names already saved on the listing are accepted too.
+func checkConfigurationNames(configs []dto.ConfigurationRequest, existing []models.PropertyConfiguration) error {
+	allowed := map[string]bool{}
+	for _, name := range ConfigurationOptions {
+		allowed[strings.ToLower(name)] = true
+	}
+	for _, c := range existing {
+		allowed[strings.ToLower(strings.TrimSpace(c.Name))] = true
+	}
+	for _, c := range configs {
+		if !allowed[strings.ToLower(strings.TrimSpace(c.Name))] {
+			return Invalid("Choose the configuration from the list (" + strings.Join(ConfigurationOptions, ", ") + ")")
+		}
+	}
+	return nil
+}
+
+// conflictingTags are pairs a project cannot honestly show together.
+var conflictingTags = [][2]string{
+	{"UPCOMING", "UNDER_CONSTRUCTION"},
+	{"UPCOMING", "READY_TO_MOVE"},
+	{"UPCOMING", "SOLD_OUT"},
+	{"UNDER_CONSTRUCTION", "READY_TO_MOVE"},
+}
+
+// constructionTags combines the main status with any extra tags, removes
+// duplicates and refuses contradictory pairs unless override is set.
+func constructionTags(primary string, extra []string, override bool) (string, error) {
+	seen := map[string]bool{}
+	var tags []string
+	for _, t := range append([]string{primary}, extra...) {
+		t = strings.ToUpper(strings.TrimSpace(t))
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		tags = append(tags, t)
+	}
+	if !override {
+		for _, pair := range conflictingTags {
+			if seen[pair[0]] && seen[pair[1]] {
+				return "", Invalid(humanTag(pair[0]) + " and " + humanTag(pair[1]) +
+					" contradict each other. Pick one, or an administrator can override.")
+			}
+		}
+	}
+	return strings.Join(tags, ","), nil
+}
+
+func splitTags(s string) []string {
+	var out []string
+	for _, t := range strings.Split(s, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func humanTag(t string) string {
+	switch t {
+	case "UPCOMING":
+		return "Coming Soon"
+	case "UNDER_CONSTRUCTION":
+		return "Under Construction"
+	case "READY_TO_MOVE":
+		return "Ready to Move"
+	case "SOLD_OUT":
+		return "Sold Out"
+	}
+	return t
 }
 
 // toRentalModel maps the rental block, applying the defaults an owner rarely
@@ -988,6 +1306,7 @@ func toRentalModel(req *dto.RentalRequest) (*models.RentalDetails, error) {
 	r := &models.RentalDetails{
 		MonthlyRent:         req.MonthlyRent,
 		SecurityDeposit:     req.SecurityDeposit,
+		DepositMonths:       req.DepositMonths,
 		MaintenanceAmount:   req.MaintenanceAmount,
 		MaintenanceIncluded: req.MaintenanceIncluded,
 		MinLeaseMonths:      req.MinLeaseMonths,
@@ -996,6 +1315,11 @@ func toRentalModel(req *dto.RentalRequest) (*models.RentalDetails, error) {
 		FurnishingType:      models.FurnishingType(req.FurnishingType),
 		TenantPreference:    models.TenantPreference(req.TenantPreference),
 		PetAllowed:          req.PetAllowed,
+	}
+	// A deposit stated in months is rent × months, so the total shown always
+	// agrees with the rent.
+	if r.DepositMonths > 0 {
+		r.SecurityDeposit = r.MonthlyRent * float64(r.DepositMonths)
 	}
 	if r.MinLeaseMonths == 0 {
 		r.MinLeaseMonths = 11
@@ -1043,8 +1367,15 @@ func (s *PropertyService) postedByType(ctx context.Context, clientID uint) model
 	}
 }
 
-// listingDays is how long a new rental stays live before it needs renewing.
-func (s *PropertyService) listingDays() int {
+// listingDays is how long a new rental or resale listing stays live before it
+// needs renewing.
+func (s *PropertyService) listingDays(purpose models.PropertyPurpose) int {
+	if purpose != models.PurposeRent {
+		if s.cfg != nil && s.cfg.Rental.ResaleListingDays > 0 {
+			return s.cfg.Rental.ResaleListingDays
+		}
+		return 90
+	}
 	if s.cfg != nil && s.cfg.Rental.ListingDays > 0 {
 		return s.cfg.Rental.ListingDays
 	}
@@ -1120,13 +1451,13 @@ func (s *PropertyService) RenewListing(ctx context.Context, id, clientID uint) (
 	if err != nil {
 		return nil, err
 	}
-	if p.Purpose != models.PurposeRent {
-		return nil, Invalid("Only rental listings expire, so only they can be renewed")
+	if p.Purpose != models.PurposeRent && p.IsProject {
+		return nil, Invalid("Builder projects do not expire, so they cannot be renewed")
 	}
 
 	// Renew from today rather than from the old expiry, so a listing renewed
 	// late still gets a full period rather than one that is already half spent.
-	until := time.Now().AddDate(0, 0, s.listingDays())
+	until := time.Now().AddDate(0, 0, s.listingDays(p.Purpose))
 	if err := s.props.ExtendListing(ctx, id, until); err != nil {
 		return nil, Internal("renew listing", err)
 	}
@@ -1230,7 +1561,7 @@ func (s *PropertyService) CreateOnBehalf(ctx context.Context, clientID, adminID 
 		return nil, Internal("load listing account", err)
 	}
 
-	created, err := s.Create(ctx, clientID, adminID, req)
+	created, err := s.create(ctx, clientID, adminID, req, true)
 	if err != nil {
 		return nil, err
 	}

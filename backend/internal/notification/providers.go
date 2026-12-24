@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math/rand"
 	"net"
 	"net/smtp"
 	"strings"
@@ -54,10 +55,14 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 		body = msg.HTMLBody
 		contentType = "text/html; charset=UTF-8"
 	}
+	// Date and Message-ID are expected on every message; mail without them is
+	// scored as likely spam by Gmail, Outlook and others.
 	headers := []string{
 		fmt.Sprintf("From: %s <%s>", s.fromName, s.from),
 		"To: " + msg.To,
 		"Subject: " + msg.Subject,
+		"Date: " + time.Now().Format(time.RFC1123Z),
+		"Message-ID: " + messageID(s.from),
 		"MIME-Version: 1.0",
 		"Content-Type: " + contentType,
 	}
@@ -81,4 +86,13 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	case <-time.After(20 * time.Second):
 		return fmt.Errorf("smtp send timed out")
 	}
+}
+
+// messageID builds a unique Message-ID on the sender's own domain.
+func messageID(from string) string {
+	domain := "localhost"
+	if at := strings.LastIndex(from, "@"); at >= 0 && at < len(from)-1 {
+		domain = from[at+1:]
+	}
+	return fmt.Sprintf("<%d.%d@%s>", time.Now().UnixNano(), rand.Int63(), domain)
 }

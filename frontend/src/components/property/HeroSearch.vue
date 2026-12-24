@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePropertyStore } from '@/stores/property'
 
@@ -11,7 +11,17 @@ const router = useRouter()
 const purpose = ref('BUY')
 const isRent = computed(() => purpose.value === 'RENT')
 
+// Pune is the live city, so it is chosen up front; cities that are not live
+// are listed as upcoming and cannot be picked.
 const city = ref('')
+watch(
+  () => store.liveCities,
+  (live) => {
+    if (!city.value && live.length) city.value = live[0].slug
+  },
+  { immediate: true },
+)
+
 const locality = ref('')
 const bhk = ref('')
 const budget = ref('')
@@ -81,9 +91,14 @@ function submit() {
       <label class="cell">
         <span class="cell-label">City</span>
         <select v-model="city" class="cell-input" @change="onCityChange">
-          <option value="">All cities</option>
-          <option v-for="option in store.cities" :key="option.id" :value="option.slug">
-            {{ option.name }}
+          <option v-if="!store.liveCities.length" value="">All cities</option>
+          <option
+            v-for="option in store.cities"
+            :key="option.id"
+            :value="option.slug"
+            :disabled="!option.is_live"
+          >
+            {{ option.name }}{{ option.is_live ? '' : ' (Upcoming soon)' }}
           </option>
         </select>
       </label>
@@ -218,8 +233,10 @@ function submit() {
   border: 1px solid var(--ink-200);
   border-radius: var(--radius);
   background: var(--ink-50);
+  color: var(--ink-900);
   font-size: 0.9rem;
 }
+.keyword::placeholder { color: var(--ink-400); }
 .keyword:focus { outline: none; border-color: var(--brand-500); background: var(--white); }
 
 @media (max-width: 900px) {

@@ -4,6 +4,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,20 +17,31 @@ import (
 	"github.com/rera/property-platform/backend/pkg/logger"
 )
 
-// bind reads the request body (or query string) into req and validates it,
-// returning a ready-to-send error response when either step fails.
+// errResponded tells the handler that bind has already written the error
+// response. Handlers return it unchanged; Echo's error handler sees the
+// response is committed and leaves it alone.
+var errResponded = errors.New("request rejected: response already written")
+
+// bind reads the request body (or query string) into req and validates it.
+// When either step fails it writes the error response and returns
+// errResponded, so the handler stops instead of acting on a request that was
+// refused. (Returning the result of c.JSON — nil — let handlers carry on and
+// write a second body, which the browser could not read.)
 func bind(c echo.Context, req any) error {
 	if err := c.Bind(req); err != nil {
-		return c.JSON(http.StatusBadRequest,
-			dto.NewErrorResponse("The request body could not be read", nil))
+		if werr := c.JSON(http.StatusBadRequest,
+			dto.NewErrorResponse("The request body could not be read", nil)); werr != nil {
+			return werr
+		}
+		return errResponded
 	}
 	if err := c.Validate(req); err != nil {
-		if fields := validators.Errors(err); len(fields) > 0 {
-			return c.JSON(http.StatusUnprocessableEntity,
-				dto.NewErrorResponse("Validation failed", fields))
+		fields := validators.Errors(err)
+		resp := dto.NewErrorResponse(validators.Summary(fields), fields)
+		if werr := c.JSON(http.StatusUnprocessableEntity, resp); werr != nil {
+			return werr
 		}
-		return c.JSON(http.StatusUnprocessableEntity,
-			dto.NewErrorResponse("Validation failed", nil))
+		return errResponded
 	}
 	return nil
 }
@@ -57,7 +69,9 @@ func fail(c echo.Context, err error) error {
 		logger.Log.Error("request failed",
 			"path", c.Request().URL.Path, "method", c.Request().Method, "error", err.Error())
 	}
-	return c.JSON(status, dto.NewErrorResponse(services.Message(err), nil))
+	resp := dto.NewErrorResponse(services.Message(err), nil)
+	resp.Data = services.ErrorData(err)
+	return c.JSON(status, resp)
 }
 
 // uintParam reads a positive integer path parameter.
@@ -122,7 +136,7 @@ func callerClientID(c echo.Context) (uint, error) {
 	}
 	id := middleware.ClientID(c)
 	if id == nil || *id == 0 {
-		return 0, services.Forbidden("Your account is not linked to a builder profile")
+		return 0, services.Forbidden("Your account is not set up to post properties yet. Log out and log in again; if that does not help, choose Post a property and turn on posting as an owner or broker.")
 	}
 	return *id, nil
 }

@@ -19,6 +19,7 @@ const cityForm = reactive({
   latitude: 0,
   longitude: 0,
   is_popular: false,
+  is_live: false,
   display_order: 0,
 })
 
@@ -52,6 +53,7 @@ function editCity(city) {
     latitude: city.latitude,
     longitude: city.longitude,
     is_popular: city.is_popular,
+    is_live: Boolean(city.is_live),
     display_order: city.display_order,
   })
 }
@@ -59,7 +61,7 @@ function editCity(city) {
 function resetCity() {
   Object.assign(cityForm, {
     id: null, name: '', state: 'Maharashtra', state_code: 'MH',
-    latitude: 0, longitude: 0, is_popular: false, display_order: 0,
+    latitude: 0, longitude: 0, is_popular: false, is_live: false, display_order: 0,
   })
 }
 
@@ -191,6 +193,10 @@ onMounted(async () => {
             <input v-model="cityForm.is_popular" type="checkbox" />
             <span>Show in popular cities on the homepage</span>
           </label>
+          <label class="check">
+            <input v-model="cityForm.is_live" type="checkbox" />
+            <span>Live: listings here are public and owners can post here. Otherwise it shows as Upcoming soon.</span>
+          </label>
           <button class="btn btn-primary btn-sm" type="submit" :disabled="savingCity">
             {{ cityForm.id ? 'Update city' : 'Add city' }}
           </button>
@@ -203,6 +209,7 @@ onMounted(async () => {
                 <th>City</th>
                 <th>State</th>
                 <th>Popular</th>
+                <th>Status</th>
                 <th></th>
               </tr>
             </thead>
@@ -213,6 +220,11 @@ onMounted(async () => {
                 <td>
                   <span class="badge" :class="city.is_popular ? 'badge-success' : 'badge-neutral'">
                     {{ city.is_popular ? 'Yes' : 'No' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="badge" :class="city.is_live ? 'badge-success' : 'badge-neutral'">
+                    {{ city.is_live ? 'Live' : 'Upcoming soon' }}
                   </span>
                 </td>
                 <td>

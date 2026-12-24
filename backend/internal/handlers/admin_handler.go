@@ -5,6 +5,7 @@ import (
 	"github.com/rera/property-platform/backend/internal/dto"
 	"github.com/rera/property-platform/backend/internal/middleware"
 	"github.com/rera/property-platform/backend/internal/services"
+	"strconv"
 )
 
 // AdminHandler serves the administrator console: the approval queue, user and
@@ -79,7 +80,53 @@ func (h *AdminHandler) GetProperty(c echo.Context) error {
 	if err != nil {
 		return fail(c, err)
 	}
+	// The live listing, with any changes its owner made that wait for approval.
+	rev, err := h.props.PendingRevision(c.Request().Context(), id)
+	if err != nil {
+		return fail(c, err)
+	}
+	property.PendingRevision = rev
 	return ok(c, "Property fetched successfully", property)
+}
+
+// ListPendingRevisions is the queue of changes to live listings.
+func (h *AdminHandler) ListPendingRevisions(c echo.Context) error {
+	page, _ := strconv.Atoi(c.QueryParam("page"))
+	perPage, _ := strconv.Atoi(c.QueryParam("per_page"))
+	list, meta, err := h.props.ListPendingRevisions(c.Request().Context(), page, perPage)
+	if err != nil {
+		return fail(c, err)
+	}
+	return paginated(c, "Changes waiting for approval", list, meta)
+}
+
+// ApproveRevision puts an owner's pending changes on the live listing.
+func (h *AdminHandler) ApproveRevision(c echo.Context) error {
+	id, err := uintParam(c, "id")
+	if err != nil {
+		return fail(c, err)
+	}
+	property, err := h.props.ApproveRevision(c.Request().Context(), id, middleware.UserID(c))
+	if err != nil {
+		return fail(c, err)
+	}
+	return ok(c, "Changes approved and live", property)
+}
+
+// RejectRevision discards an owner's pending changes, with the reason.
+func (h *AdminHandler) RejectRevision(c echo.Context) error {
+	id, err := uintParam(c, "id")
+	if err != nil {
+		return fail(c, err)
+	}
+	var req dto.RejectRevisionRequest
+	if err := bind(c, &req); err != nil {
+		return err
+	}
+	if err := h.props.RejectRevision(c.Request().Context(), id, middleware.UserID(c), req.Reason); err != nil {
+		return fail(c, err)
+	}
+	return ok(c, "Changes not approved; the owner has been told why", nil)
 }
 
 // StartReview moves a submitted listing into UNDER_REVIEW.

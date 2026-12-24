@@ -227,8 +227,8 @@ func TestExpirySweepIsSafeToRepeat(t *testing.T) {
 	}
 }
 
-// A sale listing has no expiry, so the sweep must never touch one.
-func TestExpirySweepIgnoresSaleListings(t *testing.T) {
+// A resale listing that has not reached its expiry date is left alone.
+func TestExpirySweepKeepsCurrentSaleListings(t *testing.T) {
 	env := setup(t)
 	propertyID, _ := env.publishedSale(t, "64")
 	adminToken := env.promoteToAdmin(t, "saleadmin64@example.com")
@@ -243,7 +243,7 @@ func TestExpirySweepIgnoresSaleListings(t *testing.T) {
 	if property.AvailabilityStatus != models.AvailabilityAvailable {
 		t.Errorf("a sale listing was retired: availability = %s", property.AvailabilityStatus)
 	}
-	if property.ListingExpiryDate != nil {
-		t.Errorf("a sale listing has an expiry date: %v", property.ListingExpiryDate)
+	if property.ListingExpiryDate == nil || property.ListingExpiryDate.Before(time.Now()) {
+		t.Errorf("a current sale listing should expire in the future: %v", property.ListingExpiryDate)
 	}
 }

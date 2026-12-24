@@ -18,6 +18,9 @@ type Handlers struct {
 	Customer *handlers.CustomerHandler
 	Client   *handlers.ClientHandler
 	Admin    *handlers.AdminHandler
+	Lead     *handlers.LeadHandler
+	CRM      *handlers.CRMHandler
+	Site     *handlers.SiteHandler
 }
 
 // Deps carries the middleware and configuration the router needs.
@@ -44,7 +47,7 @@ func Register(e *echo.Echo, h Handlers, d Deps) {
 	v1 := e.Group("/api/v1")
 
 	registerAuth(v1, h, d, authLimit, otpLimit)
-	registerPublic(v1, h, d, publicLimit, leadLimit)
+	registerPublic(v1, h, d, publicLimit, leadLimit, otpLimit)
 	registerCustomer(v1, h, d)
 	registerClient(v1, h, d)
 	registerAdmin(v1, h, d)
@@ -76,7 +79,7 @@ func registerAuth(v1 *echo.Group, h Handlers, d Deps, authLimit, otpLimit echo.M
 // registerPublic mounts everything a visitor can reach without an account.
 // Optional auth is applied so responses can be personalised (favourite flags)
 // when a token happens to be present.
-func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit echo.MiddlewareFunc) {
+func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit, otpLimit echo.MiddlewareFunc) {
 	g := v1.Group("", d.Auth.Optional, publicLimit)
 
 	g.GET("/homepage", h.Public.Homepage)
@@ -114,6 +117,23 @@ func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit e
 	// lead is: the person who notices a flat is already let is the one searching
 	// for it, and they will not create an account to say so.
 	g.POST("/properties/:key/report", h.Public.ReportProperty, leadLimit)
+	// A general requirement (homepage popup, broker and contact forms) goes to
+	// the administrators. Open to anonymous visitors, so it shares the limit.
+	g.POST("/leads", h.Lead.Create, leadLimit)
+
+	// Central contact details and which journeys are switched on.
+	g.GET("/settings", h.Site.Settings)
+
+	// A brochure is released only after the visitor verifies their email with
+	// a one-time code. No account is needed. Sending a code shares the OTP
+	// limit; the per-address throttle in the auth service applies as well.
+	g.POST("/properties/:key/brochure/code", h.Site.BrochureCode, otpLimit)
+	g.POST("/properties/:key/brochure/verify", h.Site.BrochureVerify, leadLimit)
+	g.GET("/properties/:key/brochure/download", h.Site.BrochureDownload)
+
+	// Career page.
+	g.GET("/careers", h.Site.Jobs)
+	g.POST("/careers/apply", h.Site.Apply, leadLimit)
 }
 
 // registerCustomer mounts the buyer account area.
@@ -175,6 +195,7 @@ func registerClient(v1 *echo.Group, h Handlers, d Deps) {
 	g.PUT("/properties/:id", h.Client.UpdateProperty)
 	g.DELETE("/properties/:id", h.Client.DeleteProperty)
 	g.POST("/properties/:id/submit", h.Client.SubmitProperty)
+	g.DELETE("/properties/:id/revision", h.Client.WithdrawRevision)
 	g.GET("/properties/:id/status-history", h.Client.StatusHistory)
 	g.GET("/properties/:id/analytics", h.Client.PropertyAnalytics)
 
@@ -217,6 +238,9 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.PUT("/properties/:id/review", h.Admin.StartReview)
 	g.PUT("/properties/:id/approve", h.Admin.ApproveProperty)
 	g.PUT("/properties/:id/reject", h.Admin.RejectProperty)
+	g.GET("/property-revisions", h.Admin.ListPendingRevisions)
+	g.PUT("/properties/:id/revision/approve", h.Admin.ApproveRevision)
+	g.PUT("/properties/:id/revision/reject", h.Admin.RejectRevision)
 	g.PUT("/properties/:id/rera", h.Admin.VerifyRERA)
 	g.PUT("/properties/:id/featured", h.Admin.SetFeatured)
 
@@ -228,6 +252,36 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.GET("/roles", h.Admin.ListRoles)
 
 	g.GET("/inquiries", h.Admin.ListInquiries)
+	// Every enquiry reaches the administrators first; they follow it up and
+	// decide whether to pass it on to the lister.
+	g.PUT("/inquiries/:id/status", h.Site.UpdateInquiryStatus)
+	g.PUT("/inquiries/:id/share", h.Site.ShareInquiry)
+
+	g.GET("/launch-stats", h.Site.LaunchStats)
+	g.PUT("/settings", h.Site.UpdateSettings)
+	g.GET("/brochure-requests", h.Site.BrochureRequests)
+	g.GET("/jobs", h.Site.AllJobs)
+	g.POST("/jobs", h.Site.CreateJob)
+	g.PUT("/jobs/:id", h.Site.UpdateJob)
+	g.DELETE("/jobs/:id", h.Site.DeleteJob)
+	g.GET("/job-applications", h.Site.Applications)
+	g.PUT("/job-applications/:id", h.Site.UpdateApplication)
+	g.GET("/job-applications/:id/resume", h.Site.Resume)
+	g.PUT("/clients/:id/poster-type", h.Site.SetPosterType)
+
+	// The CRM: every enquiry and contact attempt, one profile per customer.
+	crm := g.Group("/crm")
+	crm.GET("/summary", h.CRM.Summary)
+	crm.GET("/options", h.CRM.Options)
+	crm.GET("/enquiries", h.CRM.Enquiries)
+	crm.PUT("/enquiries/seen", h.CRM.MarkSeen)
+	crm.GET("/leads", h.CRM.Leads)
+	crm.POST("/leads", h.CRM.CreateLead)
+	crm.GET("/leads/:id", h.CRM.Lead)
+	crm.PUT("/leads/:id", h.CRM.UpdateLead)
+	crm.POST("/leads/:id/notes", h.CRM.AddNote)
+	crm.GET("/sheets", h.CRM.SheetStatus)
+	crm.POST("/sheets/sync", h.CRM.SyncSheets)
 
 	// Moderation: once anyone can post a flat, some listings are wrong or
 	// dishonest, and someone has to answer for them.

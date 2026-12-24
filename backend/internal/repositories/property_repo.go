@@ -49,13 +49,18 @@ type PropertyFilter struct {
 	PossessionBefore   *time.Time
 	IsFeatured         *bool
 	IsRERAVerified     *bool
-	Search             string
-	Statuses           []models.PropertyStatus // workflow statuses to include
-	SortBy             string
-	SortOrder          string
-	Offset             int
-	Limit              int
-	ExcludeID          uint
+	// IsProject narrows to builder projects (true) or individual posts (false).
+	IsProject *bool
+	// LiveCitiesOnly hides listings in cities that are not open yet, so the
+	// public search never shows stock in a city marked "Upcoming soon".
+	LiveCitiesOnly bool
+	Search         string
+	Statuses       []models.PropertyStatus // workflow statuses to include
+	SortBy         string
+	SortOrder      string
+	Offset         int
+	Limit          int
+	ExcludeID      uint
 }
 
 // PropertyWrite bundles a property with the child collections written in the
@@ -90,10 +95,13 @@ type PropertyRepository interface {
 	Similar(ctx context.Context, p *models.Property, limit int) ([]models.Property, error)
 	AllPublishedSlugs(ctx context.Context) ([]SlugEntry, error)
 	SetFeatured(ctx context.Context, id uint, featured bool) error
-	SetRERAVerification(ctx context.Context, propertyID uint, status models.RERAStatus, adminID uint) error
+	SetRERAVerification(ctx context.Context, propertyID uint, status models.RERAStatus, adminID uint, note string) error
 	SetAvailability(ctx context.Context, id uint, status models.AvailabilityStatus) error
 	ExtendListing(ctx context.Context, id uint, until time.Time) error
 	ExpiringRentals(ctx context.Context, from, to time.Time) ([]models.Property, error)
+	// BackfillResaleExpiry gives sale listings from owners and brokers that
+	// predate resale expiry a first expiry date.
+	BackfillResaleExpiry(ctx context.Context, until time.Time) (int64, error)
 	SetProvenance(ctx context.Context, id uint, postedBy models.PostedByType, ownerUserID *uint) error
 }
 
@@ -327,7 +335,7 @@ func (r *propertyRepo) List(ctx context.Context, f PropertyFilter) ([]models.Pro
 		Group("properties.id")
 
 	var props []models.Property
-	err := q.Preload("City").Preload("Locality").
+	err := q.Preload("City").Preload("Locality").Preload("Client").
 		Preload("Configurations", func(d *gorm.DB) *gorm.DB { return d.Order("price ASC") }).
 		Preload("Media", func(d *gorm.DB) *gorm.DB {
 			return d.Where("is_cover_image = ? OR media_type = ?", true, models.MediaPropertyImage).
@@ -456,14 +464,24 @@ func (r *propertyRepo) applyFilter(q *gorm.DB, f PropertyFilter) *gorm.DB {
 	if f.IsRERAVerified != nil {
 		q = q.Where("properties.is_rera_verified = ?", *f.IsRERAVerified)
 	}
+	if f.IsProject != nil {
+		q = q.Where("properties.is_project = ?", *f.IsProject)
+	}
+	if f.LiveCitiesOnly {
+		q = q.Where("properties.city_id IN (SELECT id FROM cities WHERE is_live = ? AND deleted_at IS NULL)", true)
+	}
 	if f.ExcludeID > 0 {
 		q = q.Where("properties.id <> ?", f.ExcludeID)
 	}
 	if f.Search != "" {
 		like := "%" + f.Search + "%"
+		// The locality and city names are searched too: someone typing "Baner"
+		// means the place, and few listings repeat it in their own name.
 		q = q.Where(`properties.name LIKE ? OR properties.project_name LIKE ?
-			OR properties.builder_name LIKE ? OR properties.address LIKE ?`,
-			like, like, like, like)
+			OR properties.builder_name LIKE ? OR properties.address LIKE ?
+			OR properties.locality_id IN (SELECT id FROM localities WHERE name LIKE ? AND deleted_at IS NULL)
+			OR properties.city_id IN (SELECT id FROM cities WHERE name LIKE ? AND deleted_at IS NULL)`,
+			like, like, like, like, like, like)
 	}
 	return q
 }
@@ -608,20 +626,30 @@ func (r *propertyRepo) SetFeatured(ctx context.Context, id uint, featured bool) 
 
 // SetRERAVerification records an admin decision on a RERA registration and keeps
 // the denormalised flag on the property in step.
-func (r *propertyRepo) SetRERAVerification(ctx context.Context, propertyID uint, status models.RERAStatus, adminID uint) error {
+func (r *propertyRepo) SetRERAVerification(ctx context.Context, propertyID uint, status models.RERAStatus, adminID uint, note string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
-		res := tx.Model(&models.RERADetails{}).Where("property_id = ?", propertyID).
+		var exists int64
+		if err := tx.Model(&models.Property{}).Where("id = ?", propertyID).Count(&exists).Error; err != nil {
+			return err
+		}
+		if exists == 0 {
+			return ErrNotFound
+		}
+		// A project can be reviewed before it has a registration number, for
+		// example to record a verified exemption, so the row is made if absent.
+		row := models.RERADetails{PropertyID: propertyID}
+		if err := tx.Where("property_id = ?", propertyID).FirstOrCreate(&row).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.RERADetails{}).Where("property_id = ?", propertyID).
 			Updates(map[string]any{
 				"verification_status": status,
 				"verified_by":         adminID,
 				"verified_at":         now,
-			})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return ErrNotFound
+				"review_note":         note,
+			}).Error; err != nil {
+			return err
 		}
 		return tx.Model(&models.Property{}).Where("id = ?", propertyID).
 			Update("is_rera_verified", status == models.RERAStatusVerified).Error
@@ -667,13 +695,14 @@ func (r *propertyRepo) ExtendListing(ctx context.Context, id uint, until time.Ti
 	return nil
 }
 
-// ExpiringRentals returns live rentals whose expiry falls in a window, which is
-// what both the reminder notice and the expiry sweep are built on. Passing a
-// zero `from` selects everything already past `to`.
+// ExpiringRentals returns live rental and resale listings whose expiry falls in
+// a window, which is what both the reminder notice and the expiry sweep are
+// built on. Builder projects never expire. Passing a zero `from` selects
+// everything already past `to`.
 func (r *propertyRepo) ExpiringRentals(ctx context.Context, from, to time.Time) ([]models.Property, error) {
 	var out []models.Property
 	q := r.db.WithContext(ctx).
-		Where("purpose = ?", models.PurposeRent).
+		Where("(purpose = ? OR is_project = ?)", models.PurposeRent, false).
 		Where("property_status = ?", models.PropertyStatusPublished).
 		Where("availability_status = ?", models.AvailabilityAvailable).
 		Where("listing_expiry_date IS NOT NULL AND listing_expiry_date <= ?", to)
@@ -684,6 +713,13 @@ func (r *propertyRepo) ExpiringRentals(ctx context.Context, from, to time.Time) 
 		return nil, err
 	}
 	return out, nil
+}
+
+func (r *propertyRepo) BackfillResaleExpiry(ctx context.Context, until time.Time) (int64, error) {
+	res := r.db.WithContext(ctx).Model(&models.Property{}).
+		Where("purpose = ? AND is_project = ? AND listing_expiry_date IS NULL", models.PurposeBuy, false).
+		Update("listing_expiry_date", until)
+	return res.RowsAffected, res.Error
 }
 
 // SetProvenance records who really posted a listing. It exists for the case

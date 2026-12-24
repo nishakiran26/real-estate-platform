@@ -59,11 +59,14 @@ func NewUserRepository(db *gorm.DB) UserRepository { return &userRepo{db: db} }
 func (r *userRepo) Create(ctx context.Context, user *models.User, roleCodes []string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
-		if err := tx.Model(&models.User{}).Where("email = ?", user.Email).Count(&count).Error; err != nil {
-			return err
-		}
-		if count > 0 {
-			return ErrEmailExists
+		// Email is optional; only a supplied one has to be unique.
+		if user.Email != "" {
+			if err := tx.Model(&models.User{}).Where("email = ?", user.Email).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				return ErrEmailExists
+			}
 		}
 		if err := tx.Model(&models.User{}).Where("mobile = ?", user.Mobile).Count(&count).Error; err != nil {
 			return err
@@ -113,6 +116,10 @@ func (r *userRepo) GetByMobile(ctx context.Context, mobile string) (*models.User
 
 func (r *userRepo) GetByEmailOrMobile(ctx context.Context, identifier string) (*models.User, error) {
 	var u models.User
+	if identifier == "" {
+		// An empty identifier must never match an account without an email.
+		return nil, ErrNotFound
+	}
 	err := r.db.WithContext(ctx).Preload("Roles").
 		Where("email = ? OR mobile = ?", identifier, identifier).First(&u).Error
 	return userOrErr(&u, err)

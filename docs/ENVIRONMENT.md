@@ -16,7 +16,7 @@ Copy [`.env.example`](../.env.example) to `.env` to start.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_NAME` | `RERA Property Platform` | Shown in emails and page titles |
+| `APP_NAME` | `NestSpace` | Shown in emails and page titles |
 | `APP_ENV` | `development` | `development` or `production`; production enables strict validation |
 | `APP_URL` | `http://localhost:8080` | Public URL of the API; used in robots.txt and storage URLs |
 | `FRONTEND_URL` | `http://localhost:5173` | Public URL of the SPA; used in emails, share links and the sitemap |
@@ -133,7 +133,7 @@ Vite inlines these at build time, so they must be set before `npm run build`.
 | Variable | Default |
 |---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8080/api/v1` |
-| `VITE_APP_NAME` | `RERA Property Platform` |
+| `VITE_APP_NAME` | `NestSpace` |
 
 ---
 

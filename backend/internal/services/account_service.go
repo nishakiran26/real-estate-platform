@@ -49,7 +49,7 @@ func (s *AccountService) UpdateProfile(ctx context.Context, userID uint, req dto
 	if req.AvatarURL != "" {
 		fields["avatar_url"] = req.AvatarURL
 	}
-	if email := strings.ToLower(strings.TrimSpace(req.Email)); email != "" && email != user.Email {
+	if email := strings.ToLower(strings.TrimSpace(req.Email)); email != "" && email != user.Email.String() {
 		exists, err := s.users.EmailExists(ctx, email)
 		if err != nil {
 			return nil, Internal("check email", err)
@@ -325,7 +325,9 @@ func (s *AccountService) UpdateClientProfile(ctx context.Context, clientID uint,
 	c.CompanyName = strings.TrimSpace(req.CompanyName)
 	c.CompanyLogoURL = req.CompanyLogoURL
 	c.CompanyDesc = req.CompanyDesc
-	c.Website = req.Website
+	// External websites are no longer shown or collected for listing
+	// accounts; an old value is cleared on the next save.
+	c.Website = ""
 	c.ContactPhone = validators.NormalizeMobile(req.ContactPhone)
 	c.ContactEmail = strings.ToLower(strings.TrimSpace(req.ContactEmail))
 	c.Address, c.City, c.State, c.Pincode = req.Address, req.City, req.State, req.Pincode
@@ -351,8 +353,8 @@ func (s *AccountService) PublicBuilder(ctx context.Context, clientID uint) (*dto
 	// owner's personal contact details.
 	return &dto.BuilderResponse{
 		ID: c.ID, CompanyName: c.CompanyName, LogoURL: c.CompanyLogoURL,
-		Description: c.CompanyDesc, Website: c.Website,
-		RERARegNo: c.RERARegNo, TotalProperties: c.TotalProperties,
+		Description: c.CompanyDesc,
+		RERARegNo:   c.RERARegNo, TotalProperties: c.TotalProperties,
 	}, nil
 }
 
@@ -395,7 +397,7 @@ func (s *AccountService) EnableListingAccount(
 	client := &models.Client{
 		UserID:            userID,
 		CompanyName:       company,
-		ContactEmail:      user.Email,
+		ContactEmail:      user.Email.String(),
 		ContactPhone:      user.Mobile,
 		ProfileType:       models.ProfileType(req.ProfileType),
 		VerificationLevel: verificationFor(user),

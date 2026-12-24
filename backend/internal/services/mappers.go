@@ -9,6 +9,21 @@ import (
 )
 
 // formatDate renders a nullable timestamp as an ISO date, or an empty string.
+// coverOf picks the cover photo, skipping photos still waiting for approval.
+func coverOf(media []dto.MediaResponse) string {
+	for _, m := range media {
+		if m.IsCoverImage && !m.PendingReview {
+			return m.FileURL
+		}
+	}
+	for _, m := range media {
+		if !m.PendingReview {
+			return m.FileURL
+		}
+	}
+	return ""
+}
+
 func formatDate(t *time.Time) string {
 	if t == nil || t.IsZero() {
 		return ""
@@ -27,6 +42,7 @@ func formatTime(t time.Time) string {
 func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 	resp := dto.PropertyResponse{
 		ID: p.ID, Name: p.Name, Slug: p.Slug,
+		IsProject:   p.IsProject,
 		ProjectName: p.ProjectName, BuilderName: p.BuilderName,
 		PropertyType:       string(p.PropertyType),
 		PropertyStatus:     string(p.PropertyStatus),
@@ -41,10 +57,14 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 		RejectionReason: p.RejectionReason,
 		MetaTitle:       p.MetaTitle, MetaDescription: p.MetaDescription,
 		CreatedAt: formatTime(p.CreatedAt), UpdatedAt: formatTime(p.UpdatedAt),
-		Purpose:            string(p.Purpose),
-		AvailabilityStatus: string(p.AvailabilityStatus),
-		PostedByType:       string(p.PostedByType),
-		RentalDetails:      toRentalResponse(p.RentalDetails),
+		Purpose:                  string(p.Purpose),
+		AvailabilityStatus:       string(p.AvailabilityStatus),
+		PostedByType:             string(p.PostedByType),
+		RentalDetails:            toRentalResponse(p.RentalDetails),
+		ConstructionTags:         constructionTagList(p),
+		ConstructionTagsOverride: p.ConstructionTagsOverride,
+		BrokerageDetails:         p.BrokerageDetails,
+		ListingLabel:             listingLabel(p),
 	}
 	if d := formatDate(p.ListingExpiryDate); d != "" {
 		resp.ListingExpiryDate = &d
@@ -62,7 +82,7 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 		resp.Builder = &dto.BuilderResponse{
 			ID: p.Client.ID, CompanyName: p.Client.CompanyName,
 			LogoURL: p.Client.CompanyLogoURL, Description: p.Client.CompanyDesc,
-			Website: p.Client.Website, RERARegNo: p.Client.RERARegNo,
+			RERARegNo:         p.Client.RERARegNo,
 			TotalProperties:   p.Client.TotalProperties,
 			ProfileType:       string(p.Client.ProfileType),
 			VerificationLevel: string(p.Client.VerificationLevel),
@@ -82,15 +102,10 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 		resp.Media = append(resp.Media, dto.MediaResponse{
 			ID: m.ID, MediaType: string(m.MediaType), FileURL: m.FileURL,
 			ThumbnailURL: m.ThumbnailURL, DisplayOrder: m.DisplayOrder,
-			IsCoverImage: m.IsCoverImage,
+			IsCoverImage: m.IsCoverImage, PendingReview: m.PendingReview,
 		})
-		if m.IsCoverImage && resp.CoverImage == "" {
-			resp.CoverImage = m.FileURL
-		}
 	}
-	if resp.CoverImage == "" && len(resp.Media) > 0 {
-		resp.CoverImage = resp.Media[0].FileURL
-	}
+	resp.CoverImage = coverOf(resp.Media)
 	for _, d := range p.Documents {
 		resp.Documents = append(resp.Documents, dto.DocumentResponse{
 			ID: d.ID, DocType: string(d.DocType), Name: d.Name,
@@ -106,6 +121,7 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 			CompletionDate:     formatDate(p.RERADetails.CompletionDate),
 			VerificationStatus: string(p.RERADetails.VerificationStatus),
 			VerifiedAt:         formatDate(p.RERADetails.VerifiedAt),
+			ReviewNote:         p.RERADetails.ReviewNote,
 		}
 	}
 	for _, a := range p.Amenities {
@@ -121,6 +137,7 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 func ToPropertyCard(p *models.Property) dto.PropertyCard {
 	card := dto.PropertyCard{
 		ID: p.ID, Name: p.Name, Slug: p.Slug,
+		IsProject: p.IsProject, PostedByType: string(p.PostedByType),
 		BuilderName:        p.BuilderName,
 		PropertyType:       string(p.PropertyType),
 		ConstructionStatus: string(p.ConstructionStatus),
@@ -132,6 +149,9 @@ func ToPropertyCard(p *models.Property) dto.PropertyCard {
 		CreatedAt:          formatTime(p.CreatedAt),
 		Purpose:            string(p.Purpose),
 		AvailabilityStatus: string(p.AvailabilityStatus),
+		ConstructionTags:   constructionTagList(p),
+		BrokerageDetails:   p.BrokerageDetails,
+		ListingLabel:       listingLabel(p),
 	}
 	// Rentals lead with the monthly rent and furnishing, which is what a renter
 	// scans a card for; a sale card is unchanged.
@@ -156,14 +176,20 @@ func ToPropertyCard(p *models.Property) dto.PropertyCard {
 		card.RERANumber = p.RERADetails.RegistrationNumber
 		card.RERAStatus = string(p.RERADetails.VerificationStatus)
 	}
+	// A photo still waiting for approval is never a listing's face.
 	for _, m := range p.Media {
-		if m.IsCoverImage {
+		if m.IsCoverImage && !m.PendingReview {
 			card.CoverImage = m.FileURL
 			break
 		}
 	}
-	if card.CoverImage == "" && len(p.Media) > 0 {
-		card.CoverImage = p.Media[0].FileURL
+	for _, m := range p.Media {
+		if card.CoverImage != "" {
+			break
+		}
+		if !m.PendingReview {
+			card.CoverImage = m.FileURL
+		}
 	}
 	// Summarise the available unit types, e.g. "2, 3 BHK".
 	seen := map[int]bool{}
@@ -178,6 +204,34 @@ func ToPropertyCard(p *models.Property) dto.PropertyCard {
 	}
 	sortInts(card.BHKOptions)
 	return card
+}
+
+// listingLabel says whose listing it is, from the account's verified type,
+// never from anything the poster toggles. A broker listing always carries the
+// brokerage notice; "Owner listing" appears only once an administrator has
+// checked the account really is the owner's.
+func listingLabel(p *models.Property) string {
+	if p.IsProject || p.Client.ID == 0 {
+		return ""
+	}
+	switch p.Client.ProfileType {
+	case models.ProfileAgent:
+		return "BROKER"
+	case models.ProfileOwner:
+		if p.Client.PosterTypeVerified {
+			return "OWNER"
+		}
+	}
+	return ""
+}
+
+// constructionTagList is the statuses to show, the main one first.
+func constructionTagList(p *models.Property) []string {
+	tags := splitTags(p.ConstructionTags)
+	if len(tags) == 0 && p.ConstructionStatus != "" {
+		tags = []string{string(p.ConstructionStatus)}
+	}
+	return tags
 }
 
 // ToPropertyCards maps a slice in one pass.
@@ -207,7 +261,11 @@ func ToInquiryResponse(in *models.Inquiry) dto.InquiryResponse {
 		Name: in.Name, Mobile: in.Mobile, Email: in.Email,
 		Message: in.Message, Status: in.Status, Source: in.Source,
 		Budget: in.Budget, PreferredTime: in.PreferredTime,
-		CreatedAt: formatTime(in.CreatedAt),
+		SharedWithClient: in.SharedWithClient,
+		CreatedAt:        formatTime(in.CreatedAt),
+	}
+	if in.ConfigurationLabel != "" {
+		resp.Configuration = in.ConfigurationLabel
 	}
 	if in.Property.ID != 0 {
 		resp.Property = &dto.PropertySummary{
@@ -215,7 +273,7 @@ func ToInquiryResponse(in *models.Inquiry) dto.InquiryResponse {
 			Slug: in.Property.Slug, MinPrice: in.Property.MinPrice,
 		}
 	}
-	if in.Configuration != nil {
+	if in.Configuration != nil && resp.Configuration == "" {
 		resp.Configuration = in.Configuration.Name
 	}
 	return resp
@@ -226,7 +284,7 @@ func ToCityResponse(c *models.City) dto.CityResponse {
 	return dto.CityResponse{
 		ID: c.ID, Name: c.Name, Slug: c.Slug, State: c.State,
 		StateCode: c.StateCode, Latitude: c.Latitude, Longitude: c.Longitude,
-		IsPopular: c.IsPopular, DisplayOrder: c.DisplayOrder,
+		IsPopular: c.IsPopular, DisplayOrder: c.DisplayOrder, IsLive: c.IsLive,
 	}
 }
 
@@ -256,8 +314,9 @@ func ToClientResponse(c *models.Client) dto.ClientResponse {
 	resp := dto.ClientResponse{
 		ID: c.ID, UserID: c.UserID, CompanyName: c.CompanyName,
 		CompanyLogoURL: c.CompanyLogoURL, CompanyDesc: c.CompanyDesc,
-		Website: c.Website, ContactPhone: c.ContactPhone, ContactEmail: c.ContactEmail,
-		Address: c.Address, City: c.City, State: c.State, Pincode: c.Pincode,
+		ContactPhone: c.ContactPhone, ContactEmail: c.ContactEmail,
+		PosterTypeVerified: c.PosterTypeVerified,
+		Address:            c.Address, City: c.City, State: c.State, Pincode: c.Pincode,
 		GSTIN: c.GSTIN, RERARegNo: c.RERARegNo, TotalProperties: c.TotalProperties,
 		ProfileType:       string(c.ProfileType),
 		VerificationLevel: string(c.VerificationLevel),
@@ -265,7 +324,7 @@ func ToClientResponse(c *models.Client) dto.ClientResponse {
 	}
 	if c.User.ID != 0 {
 		resp.OwnerName = c.User.FullName
-		resp.OwnerEmail = c.User.Email
+		resp.OwnerEmail = c.User.Email.String()
 		resp.Status = string(c.User.Status)
 	}
 	return resp
@@ -302,6 +361,7 @@ func toRentalResponse(r *models.RentalDetails) *dto.RentalResponse {
 	resp := &dto.RentalResponse{
 		MonthlyRent:         r.MonthlyRent,
 		SecurityDeposit:     r.SecurityDeposit,
+		DepositMonths:       r.DepositMonths,
 		MaintenanceAmount:   r.MaintenanceAmount,
 		MaintenanceIncluded: r.MaintenanceIncluded,
 		AvailableFrom:       formatDate(r.AvailableFrom),

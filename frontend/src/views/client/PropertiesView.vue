@@ -209,6 +209,9 @@ onMounted(() => load())
               <span class="badge" :class="`badge-${STATUS_VARIANT[item.property_status] || 'neutral'}`">
                 {{ humanise(item.property_status) }}
               </span>
+              <span v-if="item.has_pending_changes" class="badge badge-warning" title="The website keeps the approved version until our team approves your changes">
+                Changes waiting for approval
+              </span>
             </td>
             <td>
               <select

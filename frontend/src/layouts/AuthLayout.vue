@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/layout/BrandLogo.vue'
 import { RouterView } from 'vue-router'
 </script>
 
@@ -6,16 +7,15 @@ import { RouterView } from 'vue-router'
   <div class="auth-shell">
     <aside class="promo">
       <RouterLink :to="{ name: 'home' }" class="brand">
-        <span class="brand-mark" aria-hidden="true">R</span>
-        <span>RERA Properties</span>
+        <BrandLogo dark size="30px" />
       </RouterLink>
 
       <div class="promo-body">
-        <h2 class="display">Every project, checked before it is published.</h2>
+        <h2 class="display">Every listing, checked before it is published.</h2>
         <ul class="points">
-          <li><strong>RERA first.</strong> Registration details are shown on every listing.</li>
-          <li><strong>Reviewed listings.</strong> A builder cannot publish without approval.</li>
-          <li><strong>Real configurations.</strong> Carpet area and price, not just a brochure.</li>
+          <li><strong>Free posting.</strong> Owners and brokers list for sale or rent at no cost.</li>
+          <li><strong>Reviewed listings.</strong> Nothing goes live until our team approves it.</li>
+          <li><strong>RERA projects.</strong> New projects show their registration details.</li>
         </ul>
       </div>
 

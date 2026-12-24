@@ -70,10 +70,21 @@ function writeQuery(extra = {}) {
 const purpose = computed(() => (route.meta.purpose === 'RENT' ? 'RENT' : 'BUY'))
 const isRent = computed(() => purpose.value === 'RENT')
 
+// /projects is the sale catalogue narrowed to builder projects.
+const isProjects = computed(() => route.meta.project === true)
+
+// A city that is not live yet has no listings by design, so it gets an
+// explanation instead of an empty results page.
+const upcomingCity = computed(() => {
+  const city = store.cities.find((item) => item.slug === filters.city)
+  return city && !city.is_live ? city : null
+})
+
 async function load() {
   const params = {
     ...filters,
     purpose: purpose.value,
+    ...(isProjects.value ? { project: 'true' } : {}),
     sort: sort.value,
     page: page.value,
     per_page: 12,
@@ -152,7 +163,9 @@ const heading = computed(() => {
       ? labelFor(store.propertyTypes, filters.property_type)
       : isRent.value
         ? 'Rentals'
-        : 'Properties',
+        : isProjects.value
+          ? 'New projects'
+          : 'Properties for sale',
   )
   if (isRent.value) parts.push('for Rent')
   if (filters.locality) parts.push(`in ${titleCase(filters.locality)}`)
@@ -174,7 +187,8 @@ function updateSeo() {
 const resultNoun = computed(() => {
   const total = store.meta?.total || 0
   if (isRent.value) return total === 1 ? 'home' : 'homes'
-  return total === 1 ? 'project' : 'projects'
+  if (isProjects.value) return total === 1 ? 'project' : 'projects'
+  return total === 1 ? 'property' : 'properties'
 })
 
 function labelFor(options, value) {
@@ -234,8 +248,8 @@ watch(
     <nav class="crumbs tiny" aria-label="Breadcrumb">
       <RouterLink :to="{ name: 'home' }">Home</RouterLink>
       <span aria-hidden="true">/</span>
-      <RouterLink :to="{ name: isRent ? 'rent' : 'properties' }">
-        {{ isRent ? 'Rent' : 'Properties' }}
+      <RouterLink :to="{ name: isRent ? 'rent' : isProjects ? 'projects' : 'properties' }">
+        {{ isRent ? 'Rent' : isProjects ? 'Projects' : 'Buy' }}
       </RouterLink>
       <template v-if="filters.city">
         <span aria-hidden="true">/</span>
@@ -304,11 +318,27 @@ watch(
           </div>
         </div>
 
+        <div v-if="upcomingCity" class="panel upcoming-city">
+          <span class="badge badge-neutral">Upcoming soon</span>
+          <h3>We are coming to {{ upcomingCity.name }} soon</h3>
+          <p class="muted">
+            Listings are live in Pune today. Leave your requirement and we will call you when
+            {{ upcomingCity.name }} opens.
+          </p>
+          <div class="row">
+            <RouterLink class="btn btn-primary" :to="{ name: route.name, query: { city: 'pune' } }">
+              See Pune listings
+            </RouterLink>
+            <RouterLink class="btn btn-outline" :to="{ name: 'contact' }">Leave a requirement</RouterLink>
+          </div>
+        </div>
+
         <PropertyGrid
+          v-else
           :properties="store.results"
           :loading="store.loading"
           :skeleton-count="6"
-          :empty-title="isRent ? 'No rentals match these filters' : 'No projects match these filters'"
+          :empty-title="isRent ? 'No rentals match these filters' : isProjects ? 'No projects match these filters' : 'No properties match these filters'"
           :empty-message="
             isRent
               ? 'Try widening the rent range, changing the furnishing, or searching a nearby locality.'
@@ -353,6 +383,9 @@ watch(
   flex-wrap: wrap;
 }
 .listing-head h1 { font-size: 1.6rem; margin-bottom: 4px; }
+.upcoming-city { text-align: center; padding: 40px 24px; }
+.upcoming-city h3 { margin: 12px 0 6px; }
+.upcoming-city .row { justify-content: center; gap: 10px; }
 
 .sort .select { min-width: 190px; height: 38px; padding-block: 0; }
 

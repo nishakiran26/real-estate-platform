@@ -184,7 +184,9 @@ func (r *geoRepo) ListLocalities(ctx context.Context, cityID uint, popularOnly b
 		q = q.Where("is_popular = ?", true)
 	}
 	var list []models.Locality
-	err := q.Preload("City").Order("display_order ASC, name ASC").Find(&list).Error
+	// Alphabetical: a visitor scanning for a locality expects A–Z, not the
+	// order an administrator happened to enter them in.
+	err := q.Preload("City").Order("localities.name ASC").Find(&list).Error
 	return list, err
 }
 

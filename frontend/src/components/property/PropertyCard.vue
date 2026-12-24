@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { usePropertyStore } from '@/stores/property'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
+import { trackContact } from '@/utils/track'
+import ListingLabel from '@/components/property/ListingLabel.vue'
 import { PLACEHOLDER_IMAGE } from '@/utils/constants'
 import {
   bhkLabel,
@@ -24,6 +27,20 @@ const store = usePropertyStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
+// Contact actions use the central NestSpace contacts (loaded by the header).
+const settings = useSettingsStore()
+
+const whatsappHref = computed(() =>
+  settings.whatsappLink(`Hi NestSpace, I am interested in ${props.property.name}. Please share more details.`),
+)
+const emailHref = computed(() =>
+  settings.businessEmail
+    ? `mailto:${settings.businessEmail}?subject=${encodeURIComponent('Enquiry: ' + props.property.name)}`
+    : '',
+)
+const extraTags = computed(() =>
+  (props.property.construction_tags || []).filter((t) => t !== props.property.construction_status),
+)
 
 const cover = computed(() => props.property.cover_image || PLACEHOLDER_IMAGE)
 const saved = computed(() => store.isFavorite(props.property.id) || props.property.is_favorite)
@@ -89,7 +106,7 @@ function toggleCompare() {
         <span v-if="property.is_featured" class="badge badge-featured">Featured</span>
       </div>
       <span v-if="!isRental && property.construction_status" class="status-chip">
-        {{ humanise(property.construction_status) }}
+        {{ humanise(property.construction_status) }}<template v-for="tag in extraTags" :key="tag"> · {{ humanise(tag) }}</template>
       </span>
       <span v-else-if="isRental" class="status-chip">For rent</span>
     </RouterLink>
@@ -137,6 +154,8 @@ function toggleCompare() {
 
       <p v-if="availabilityLabel" class="tiny availability">{{ availabilityLabel }}</p>
 
+      <ListingLabel v-if="property.listing_label" :property="property" compact class="mb-1" />
+
       <div class="footer">
         <div>
           <div class="price">{{ priceLabel }}</div>
@@ -156,11 +175,19 @@ function toggleCompare() {
           {{ comparing ? 'Added' : 'Compare' }}
         </button>
       </div>
+
+      <div v-if="!compact" class="contact-row">
+        <a class="btn btn-whatsapp btn-sm" :href="whatsappHref" @click="trackContact('WHATSAPP', property.id)" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn btn-outline btn-sm" :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL', property.id)">Call</a>
+        <a v-if="emailHref" class="btn btn-outline btn-sm" :href="emailHref" @click="trackContact('EMAIL', property.id)">Email</a>
+      </div>
     </div>
   </article>
 </template>
 
 <style scoped>
+.contact-row { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ink-100); }
+.contact-row .btn { flex: 1; justify-content: center; }
 .property-card {
   display: flex;
   flex-direction: column;

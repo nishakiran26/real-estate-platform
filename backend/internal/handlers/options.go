@@ -36,7 +36,7 @@ func propertyTypeOptions() []option {
 
 func constructionStatusOptions() []option {
 	return []option{
-		{string(models.ConstructionUpcoming), "Upcoming"},
+		{string(models.ConstructionUpcoming), "Coming Soon"},
 		{string(models.ConstructionUnderConstruction), "Under Construction"},
 		{string(models.ConstructionReadyToMove), "Ready to Move"},
 		{string(models.ConstructionSoldOut), "Sold Out"},
@@ -45,8 +45,11 @@ func constructionStatusOptions() []option {
 
 func reraStatusOptions() []option {
 	return []option{
-		{string(models.RERAStatusPendingVerification), "Pending Verification"},
-		{string(models.RERAStatusVerified), "Verified"},
+		// RERA review is separate from construction status.
+		{string(models.RERAStatusVerified), "RERA Registered (verified)"},
+		{string(models.RERAStatusPendingVerification), "Under Verification"},
+		{string(models.RERAStatusVerifiedExemption), "Verified Exemption"},
+		{string(models.RERAStatusRestricted), "Restricted / Do Not Publish"},
 		{string(models.RERAStatusRejected), "Rejected"},
 		{string(models.RERAStatusNotAvailable), "Not Available"},
 	}

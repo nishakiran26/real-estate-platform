@@ -16,6 +16,9 @@ import RentalTerms from '@/components/property/RentalTerms.vue'
 import VisitRequestModal from '@/components/property/VisitRequestModal.vue'
 import ReportListingModal from '@/components/property/ReportListingModal.vue'
 import InquiryForm from '@/components/property/InquiryForm.vue'
+import BrochureModal from '@/components/property/BrochureModal.vue'
+import ListingLabel from '@/components/property/ListingLabel.vue'
+import { useSettingsStore } from '@/stores/settings'
 import PropertyGrid from '@/components/property/PropertyGrid.vue'
 
 const route = useRoute()
@@ -23,6 +26,9 @@ const router = useRouter()
 const store = usePropertyStore()
 const auth = useAuthStore()
 const ui = useUiStore()
+// Every call, WhatsApp and email action uses the central NestSpace contacts.
+const settings = useSettingsStore()
+settings.load()
 const { setMeta, propertyJsonLd } = useSeo()
 
 const property = ref(null)
@@ -35,6 +41,21 @@ const saved = computed(() => (property.value ? store.isFavorite(property.value.i
 const comparing = computed(() => (property.value ? store.inCompare(property.value.id) : false))
 const visitOpen = ref(false)
 const reportOpen = ref(false)
+const brochureOpen = ref(false)
+// The configuration an "Enquire" button picked, for the enquiry form.
+const enquiryConfiguration = ref('')
+
+const emailLink = computed(() => {
+  if (!settings.businessEmail || !property.value) return ''
+  const subject = encodeURIComponent(`Enquiry: ${property.value.name}`)
+  return `mailto:${settings.businessEmail}?subject=${subject}`
+})
+
+// Construction statuses beyond the main one, e.g. "Under Construction" with
+// some towers "Ready to Move".
+const extraTags = computed(() =>
+  (property.value?.construction_tags || []).filter((t) => t !== property.value?.construction_status),
+)
 
 // "About the builder" is wrong for a flat let by the person who lives upstairs.
 const posterHeading = computed(() => {
@@ -134,14 +155,24 @@ function trackClick(eventType) {
     .catch(() => {})
 }
 
+// The brochure is released after an email code; the server logs the download.
 function downloadBrochure() {
-  if (!brochure.value) return
-  trackClick(EVENT_TYPES.BROCHURE_DOWNLOAD)
-  window.open(publicApi.brochureUrl(property.value.id, brochure.value.id), '_blank', 'noopener')
+  if (brochure.value) brochureOpen.value = true
+}
+
+function call() {
+  trackClick(EVENT_TYPES.PHONE_CLICK)
+  window.location.href = `tel:${settings.phoneTel}`
 }
 
 function scrollToForm() {
-  document.getElementById('inquiry')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  document.getElementById('inquiry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+/** "Enquire" on a price row opens the enquiry form with that configuration. */
+function enquire(configuration) {
+  enquiryConfiguration.value = configuration || ''
+  scrollToForm()
 }
 
 onMounted(load)
@@ -194,8 +225,10 @@ watch(() => route.params.slug, load)
               <span v-if="property.is_rera_verified" class="badge badge-rera">RERA verified</span>
               <span v-if="property.is_featured" class="badge badge-featured">Featured</span>
               <span class="badge badge-neutral">{{ humanise(property.construction_status) }}</span>
+              <span v-for="tag in extraTags" :key="tag" class="badge badge-neutral">{{ humanise(tag) }}</span>
             </div>
             <h1>{{ property.name }}</h1>
+            <ListingLabel :property="property" class="mb-1" />
             <p class="location">
               {{ property.address || property.locality?.name }}
               <template v-if="property.locality">, {{ property.locality.name }}</template>
@@ -248,7 +281,7 @@ watch(() => route.params.slug, load)
               </div>
 
               <div v-if="isRental" class="fact">
-                <span class="fact-label">Available from</span>
+                <span class="fact-label">Flat available from</span>
                 <strong>{{ formatDate(property.rental_details?.available_from) || 'Immediately' }}</strong>
               </div>
               <div v-else class="fact">
@@ -304,7 +337,7 @@ watch(() => route.params.slug, load)
                         </span>
                       </td>
                       <td>
-                        <button class="btn btn-outline btn-sm" @click="openWhatsApp(config.name)">
+                        <button class="btn btn-outline btn-sm" @click="enquire(config.name)">
                           Enquire
                         </button>
                       </td>
@@ -348,8 +381,8 @@ watch(() => route.params.slug, load)
               </p>
 
               <div class="alert alert-warning mt-2 tiny">
-                RERA details are supplied by the builder. Verify the registration number with the
-                relevant state RERA authority before making any payment or booking decision.
+                Please verify the project's registration, promoter details and approvals on the
+                official MahaRERA website before making a booking or payment.
               </div>
             </section>
 
@@ -438,9 +471,12 @@ watch(() => route.params.slug, load)
               </div>
 
               <div class="contact-actions">
-                <button class="btn btn-whatsapp btn-block" @click="openWhatsApp()">
-                  Chat on WhatsApp
-                </button>
+                <div class="row">
+                  <button class="btn btn-whatsapp grow" @click="openWhatsApp()">WhatsApp</button>
+                  <button class="btn btn-primary grow" @click="call">Call</button>
+                  <a v-if="emailLink" class="btn btn-outline grow" :href="emailLink" @click="trackClick(EVENT_TYPES.EMAIL_CLICK)">Email</a>
+                </div>
+                <p class="tiny muted center mb-0">NestSpace: {{ settings.contactPhone }}</p>
                 <!-- A viewing is how renting actually converts, so it is a
                      primary action rather than buried in the enquiry form. -->
                 <button class="btn btn-accent btn-block" @click="visitOpen = true">
@@ -473,7 +509,9 @@ watch(() => route.params.slug, load)
 
               <hr class="divider" />
 
-              <InquiryForm :property="property" />
+              <div id="inquiry-form">
+                <InquiryForm :property="property" :configuration="enquiryConfiguration" />
+              </div>
 
               <p class="tiny muted mt-2 mb-0">
                 {{ formatNumber(property.view_count) }} people viewed this project.
@@ -496,8 +534,8 @@ watch(() => route.params.slug, load)
         <button class="btn btn-outline btn-sm" @click="toggleSave">
           {{ saved ? '♥' : '♡' }}
         </button>
-        <button class="btn btn-accent grow" @click="visitOpen = true">Visit</button>
-        <button class="btn btn-primary grow" @click="scrollToForm">Contact</button>
+        <button class="btn btn-primary grow" @click="call">Call</button>
+        <button class="btn btn-accent grow" @click="scrollToForm">Enquire</button>
         <button class="btn btn-whatsapp grow" @click="openWhatsApp()">WhatsApp</button>
       </div>
 
@@ -505,6 +543,13 @@ watch(() => route.params.slug, load)
         v-if="visitOpen"
         :property="property"
         @close="visitOpen = false"
+      />
+
+      <BrochureModal
+        v-if="brochureOpen && brochure"
+        :property="property"
+        :document-id="brochure.id"
+        @close="brochureOpen = false"
       />
 
       <ReportListingModal

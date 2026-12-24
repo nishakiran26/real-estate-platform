@@ -28,6 +28,9 @@ type Error struct {
 	Kind    Kind
 	Message string
 	Err     error
+	// Data is returned to the client with the error, for the cases where the
+	// caller needs more than a message to know what to do next.
+	Data any
 }
 
 func (e *Error) Error() string {
@@ -71,6 +74,15 @@ func Message(err error) string {
 		return se.Message
 	}
 	return "An unexpected error occurred"
+}
+
+// ErrorData returns the client-facing data attached to an error, if any.
+func ErrorData(err error) any {
+	var se *Error
+	if errors.As(err, &se) && se.Kind != KindInternal {
+		return se.Data
+	}
+	return nil
 }
 
 // Constructors for each error kind.

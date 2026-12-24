@@ -4,7 +4,10 @@ package dto
 // roles a visitor may claim; administrators are provisioned separately.
 type RegisterRequest struct {
 	FullName string `json:"full_name" validate:"required,min=2,max=255"`
-	Email    string `json:"email" validate:"required,email"`
+	// Email receives the verification code. It is required while mobile OTP is
+	// switched off (the service enforces that), and optional once SMS codes are
+	// available again.
+	Email    string `json:"email" validate:"omitempty,email"`
 	Mobile   string `json:"mobile" validate:"required,mobile"`
 	Password string `json:"password" validate:"required,min=8,max=72"`
 
@@ -51,6 +54,17 @@ type SendOTPRequest struct {
 	Purpose string `json:"purpose" validate:"required,oneof=EMAIL_VERIFY MOBILE_VERIFY LOGIN FORGOT_PASSWORD"`
 }
 
+// RegisterResponse acknowledges a new account, which can be used straight
+// away. Verification is set when an email was given and a code was sent to
+// it; verifying is optional.
+type RegisterResponse struct {
+	User         UserResponse   `json:"user"`
+	Verification *OTPResponse   `json:"verification,omitempty"`
+	Session      *LoginResponse `json:"session,omitempty"`
+	// Tokens mirrors Session.Tokens for older clients.
+	Tokens *AuthTokens `json:"tokens,omitempty"`
+}
+
 type VerifyOTPRequest struct {
 	Email   string `json:"email" validate:"omitempty,email"`
 	Mobile  string `json:"mobile" validate:"omitempty,mobile"`
@@ -74,6 +88,9 @@ type VerifyOTPResponse struct {
 	Purpose    string `json:"purpose"`
 	Message    string `json:"message"`
 	ResetToken string `json:"reset_token,omitempty"`
+	// Session signs the person in once their email is verified, which is the
+	// moment registration completes.
+	Session *LoginResponse `json:"session,omitempty"`
 }
 
 type ForgotPasswordRequest struct {

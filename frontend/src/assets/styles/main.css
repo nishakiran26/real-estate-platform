@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   RERA Property Platform — design system.
+   NestSpace — design system.
 
    One stylesheet, three layers: tokens, primitives (buttons, cards, forms,
    tables), then layout helpers. Components add only what is specific to them
@@ -7,20 +7,20 @@
    --------------------------------------------------------------------------- */
 
 :root {
-  /* Brand: deep teal reads as trustworthy without the generic portal blue. */
-  --brand-900: #08262a;
-  --brand-800: #0f3d3e;
-  --brand-700: #14514f;
-  --brand-600: #1a6a63;
-  --brand-500: #218a7c;
-  --brand-100: #d6ece7;
-  --brand-50: #eff8f5;
+  /* Brand: NestSpace navy. */
+  --brand-900: #0b2239;
+  --brand-800: #123659;
+  --brand-700: #164673;
+  --brand-600: #1c5a91;
+  --brand-500: #1f6fb2;
+  --brand-100: #dbe8f5;
+  --brand-50: #f0f6fc;
 
-  /* Accent: warm amber for prices, badges and calls to action. */
-  --accent-700: #a35a06;
-  --accent-600: #c26f0a;
-  --accent-500: #e58c17;
-  --accent-100: #fdefd8;
+  /* Accent: NestSpace orange, for calls to action and the contact number. */
+  --accent-700: #c2510f;
+  --accent-600: #e0621a;
+  --accent-500: #f27a2e;
+  --accent-100: #fde6d6;
 
   --ink-900: #0f1720;
   --ink-800: #1c2733;
@@ -279,6 +279,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   color: var(--ink-700);
 }
 .label .req { color: var(--danger-600); }
+/* Every compulsory field shows a red * by its label. A field marked
+   "required" gets it automatically; a field the server needs but the browser
+   cannot check (a custom input, a conditional rule) carries <span class="req">. */
+.field:has(:is(input, select, textarea):required:not([type='checkbox'], [type='radio'])) > .label:not(:has(.req))::after {
+  content: ' *';
+  color: var(--danger-600);
+}
+.check .req { color: var(--danger-600); margin-left: 2px; }
 
 .input,
 .select,

@@ -115,11 +115,13 @@ onMounted(() => load())
       <select v-model="reason" class="select" @change="load(1)">
         <option value="">All reasons</option>
         <option value="ALREADY_RENTED">Already let or sold</option>
-        <option value="INCORRECT_PRICE">Wrong price</option>
+        <option value="INCORRECT_PRICE">Wrong price or details</option>
         <option value="INCORRECT_PHOTOS">Wrong photos</option>
         <option value="INCORRECT_LOCATION">Wrong location</option>
         <option value="DUPLICATE">Duplicate</option>
-        <option value="FAKE_LISTING">Does not exist</option>
+        <option value="FAKE_LISTING">Fake listing</option>
+        <option value="UNAUTHORISED_LISTING">Unauthorised listing</option>
+        <option value="INCORRECT_CONTACT">Wrong contact details</option>
         <option value="FRAUD">Fraud</option>
         <option value="OTHER">Other</option>
       </select>

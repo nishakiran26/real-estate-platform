@@ -58,7 +58,7 @@ services:
       redis:
         condition: service_healthy
     environment:
-      APP_NAME: ${APP_NAME:-RERA Property Platform}
+      APP_NAME: ${APP_NAME:-NestSpace}
       APP_ENV: ${APP_ENV:-development}
       APP_URL: ${APP_URL:-http://localhost:8080}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
@@ -79,6 +79,15 @@ services:
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7}
       OTP_TTL: ${OTP_TTL:-300}
       OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-5}
+      # Mobile OTP stays off until an SMS provider is connected.
+      OTP_MOBILE_ENABLED: ${OTP_MOBILE_ENABLED:-false}
+      # CRM: copies leads to Google Sheets when the web app URL is set.
+      GOOGLE_SHEETS_WEBHOOK_URL: ${GOOGLE_SHEETS_WEBHOOK_URL:-}
+      GOOGLE_SHEETS_SECRET: ${GOOGLE_SHEETS_SECRET:-}
+      GOOGLE_SHEETS_TAB: ${GOOGLE_SHEETS_TAB:-Leads}
+      CRM_WORKER_INTERVAL_SECONDS: ${CRM_WORKER_INTERVAL_SECONDS:-60}
+      RENTAL_LISTING_DAYS: ${RENTAL_LISTING_DAYS:-60}
+      RESALE_LISTING_DAYS: ${RESALE_LISTING_DAYS:-90}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@reraproperties.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@12345}
       ADMIN_MOBILE: ${ADMIN_MOBILE:-9000000001}
@@ -93,6 +102,9 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@example.com}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-${APP_NAME:-NestSpace}}
+      # Gets a copy of every homepage, broker and contact enquiry. Empty: none.
+      LEAD_NOTIFY_EMAIL: ${LEAD_NOTIFY_EMAIL:-}
       SMS_DRIVER: ${SMS_DRIVER:-log}
       WHATSAPP_DRIVER: ${WHATSAPP_DRIVER:-log}
       WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:-}
@@ -109,7 +121,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
-        VITE_APP_NAME: ${VITE_APP_NAME:-RERA Property Platform}
+        VITE_APP_NAME: ${VITE_APP_NAME:-NestSpace}
     container_name: rera-frontend
     restart: unless-stopped
     depends_on:

@@ -122,7 +122,14 @@ func (h *ClientHandler) CreateProperty(c echo.Context) error {
 	if err := bind(c, &req); err != nil {
 		return err
 	}
-	property, err := h.props.Create(c.Request().Context(), clientID, middleware.UserID(c), req)
+	var property *dto.PropertyResponse
+	if middleware.IsAdmin(c) {
+		// An administrator posts as the platform itself, and is the only one
+		// who may post a builder project.
+		property, err = h.props.CreateAsAdmin(c.Request().Context(), middleware.UserID(c), req)
+	} else {
+		property, err = h.props.Create(c.Request().Context(), clientID, middleware.UserID(c), req)
+	}
 	if err != nil {
 		return fail(c, err)
 	}
@@ -182,6 +189,23 @@ func (h *ClientHandler) SubmitProperty(c echo.Context) error {
 		return fail(c, err)
 	}
 	return ok(c, "Property submitted for review", property)
+}
+
+// WithdrawRevision discards the caller's changes that wait for approval.
+func (h *ClientHandler) WithdrawRevision(c echo.Context) error {
+	clientID, err := callerClientID(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	id, err := uintParam(c, "id")
+	if err != nil {
+		return fail(c, err)
+	}
+	property, err := h.props.WithdrawRevision(c.Request().Context(), id, clientID, middleware.UserID(c))
+	if err != nil {
+		return fail(c, err)
+	}
+	return ok(c, "Your pending changes were discarded", property)
 }
 
 // StatusHistory returns the approval audit trail of a listing.

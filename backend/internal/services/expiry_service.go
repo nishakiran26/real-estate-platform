@@ -25,10 +25,16 @@ const expiryWarningDays = 3
 type ExpiryService struct {
 	props    repositories.PropertyRepository
 	accounts repositories.AccountRepository
+	// resaleDays is the first expiry given to sale listings that predate
+	// resale expiry.
+	resaleDays int
 }
 
-func NewExpiryService(props repositories.PropertyRepository, accounts repositories.AccountRepository) *ExpiryService {
-	return &ExpiryService{props: props, accounts: accounts}
+func NewExpiryService(props repositories.PropertyRepository, accounts repositories.AccountRepository, resaleDays int) *ExpiryService {
+	if resaleDays <= 0 {
+		resaleDays = 90
+	}
+	return &ExpiryService{props: props, accounts: accounts, resaleDays: resaleDays}
 }
 
 // SweepResult reports what a run did, so an administrator triggering it sees an
@@ -44,6 +50,12 @@ type SweepResult struct {
 func (s *ExpiryService) Sweep(ctx context.Context) (*SweepResult, error) {
 	now := time.Now()
 	out := &SweepResult{}
+
+	// Sale listings posted before resale listings expired get a full period
+	// from now, never an expiry that has already passed.
+	if _, err := s.props.BackfillResaleExpiry(ctx, now.AddDate(0, 0, s.resaleDays)); err != nil {
+		return nil, Internal("backfill resale expiry", err)
+	}
 
 	// Already lapsed: take them off the market.
 	expired, err := s.props.ExpiringRentals(ctx, time.Time{}, now)

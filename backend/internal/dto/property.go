@@ -26,6 +26,18 @@ type CreatePropertyRequest struct {
 	Purpose string         `json:"purpose" validate:"omitempty,oneof=BUY RENT"`
 	Rental  *RentalRequest `json:"rental"`
 
+	// IsProject marks a builder project. Honoured only for an administrator;
+	// anyone else always posts an individual property.
+	IsProject bool `json:"is_project"`
+
+	// ConstructionTags are extra statuses shown alongside ConstructionStatus.
+	// Contradictory pairs need ConstructionTagsOverride, which only an
+	// administrator may set.
+	ConstructionTags         []string `json:"construction_tags" validate:"omitempty,max=4,dive,oneof=UPCOMING UNDER_CONSTRUCTION READY_TO_MOVE SOLD_OUT"`
+	ConstructionTagsOverride bool     `json:"construction_tags_override"`
+	// BrokerageDetails is a broker's fee disclosure, in their words.
+	BrokerageDetails string `json:"brokerage_details" validate:"omitempty,max=300"`
+
 	MetaTitle       string `json:"meta_title" validate:"omitempty,max=300"`
 	MetaDescription string `json:"meta_description" validate:"omitempty,max=500"`
 }
@@ -33,27 +45,33 @@ type CreatePropertyRequest struct {
 // UpdatePropertyRequest uses pointers so an omitted field keeps its value.
 type UpdatePropertyRequest struct {
 	Name               *string  `json:"name" validate:"omitempty,min=3,max=300"`
-	ProjectName        *string  `json:"project_name" validate:"omitempty,max=300"`
-	BuilderName        *string  `json:"builder_name" validate:"omitempty,max=300"`
+	ProjectName        *string  `json:"project_name" validate:"omitzero,max=300"`
+	BuilderName        *string  `json:"builder_name" validate:"omitzero,max=300"`
 	PropertyType       *string  `json:"property_type" validate:"omitempty,oneof=APARTMENT FLAT VILLA ROW_HOUSE PLOT PENTHOUSE STUDIO_APARTMENT COMMERCIAL_OFFICE COMMERCIAL_SHOP OTHER"`
 	ConstructionStatus *string  `json:"construction_status" validate:"omitempty,oneof=UPCOMING UNDER_CONSTRUCTION READY_TO_MOVE SOLD_OUT"`
 	CityID             *uint    `json:"city_id"`
 	LocalityID         *uint    `json:"locality_id"`
-	Address            *string  `json:"address" validate:"omitempty,max=1000"`
-	Pincode            *string  `json:"pincode" validate:"omitempty,len=6"`
-	Latitude           *float64 `json:"latitude" validate:"omitempty,gte=-90,lte=90"`
-	Longitude          *float64 `json:"longitude" validate:"omitempty,gte=-180,lte=180"`
-	Description        *string  `json:"description" validate:"omitempty,max=20000"`
-	PossessionDate     *string  `json:"possession_date" validate:"omitempty,datetime=2006-01-02"`
+	Address            *string  `json:"address" validate:"omitzero,max=1000"`
+	Pincode            *string  `json:"pincode" validate:"omitzero,len=6"`
+	Latitude           *float64 `json:"latitude" validate:"omitzero,gte=-90,lte=90"`
+	Longitude          *float64 `json:"longitude" validate:"omitzero,gte=-180,lte=180"`
+	Description        *string  `json:"description" validate:"omitzero,max=20000"`
+	PossessionDate     *string  `json:"possession_date" validate:"omitzero,datetime=2006-01-02"`
 
 	// A nil slice leaves the collection untouched; an empty slice clears it.
 	Configurations []ConfigurationRequest `json:"configurations" validate:"omitempty,dive"`
 	AmenityIDs     []uint                 `json:"amenity_ids"`
 	RERA           *RERARequest           `json:"rera"`
 	Rental         *RentalRequest         `json:"rental"`
+	// IsProject can be changed by an administrator only.
+	IsProject *bool `json:"is_project"`
 
-	MetaTitle       *string `json:"meta_title" validate:"omitempty,max=300"`
-	MetaDescription *string `json:"meta_description" validate:"omitempty,max=500"`
+	ConstructionTags         []string `json:"construction_tags" validate:"omitempty,max=4,dive,oneof=UPCOMING UNDER_CONSTRUCTION READY_TO_MOVE SOLD_OUT"`
+	ConstructionTagsOverride *bool    `json:"construction_tags_override"`
+	BrokerageDetails         *string  `json:"brokerage_details" validate:"omitzero,max=300"`
+
+	MetaTitle       *string `json:"meta_title" validate:"omitzero,max=300"`
+	MetaDescription *string `json:"meta_description" validate:"omitzero,max=500"`
 }
 
 type ConfigurationRequest struct {
@@ -84,62 +102,77 @@ type RERARequest struct {
 
 // PropertyResponse is the full detail payload.
 type PropertyResponse struct {
-	ID                 uint                    `json:"id"`
-	Name               string                  `json:"name"`
-	Slug               string                  `json:"slug"`
-	ProjectName        string                  `json:"project_name"`
-	BuilderName        string                  `json:"builder_name"`
-	PropertyType       string                  `json:"property_type"`
-	PropertyStatus     string                  `json:"property_status"`
-	ConstructionStatus string                  `json:"construction_status"`
-	City               *NameIDResponse         `json:"city,omitempty"`
-	Locality           *NameIDResponse         `json:"locality,omitempty"`
-	Builder            *BuilderResponse        `json:"builder,omitempty"`
-	Address            string                  `json:"address"`
-	Pincode            string                  `json:"pincode"`
-	Latitude           float64                 `json:"latitude"`
-	Longitude          float64                 `json:"longitude"`
-	Description        string                  `json:"description"`
-	MinPrice           float64                 `json:"min_price"`
-	MaxPrice           float64                 `json:"max_price"`
-	MinArea            float64                 `json:"min_area"`
-	MaxArea            float64                 `json:"max_area"`
-	PossessionDate     *string                 `json:"possession_date"`
-	IsFeatured         bool                    `json:"is_featured"`
-	IsRERAVerified     bool                    `json:"is_rera_verified"`
-	IsFavorite         bool                    `json:"is_favorite"`
-	ViewCount          int64                   `json:"view_count"`
-	InquiryCount       int64                   `json:"inquiry_count"`
-	FavoriteCount      int64                   `json:"favorite_count"`
-	CoverImage         string                  `json:"cover_image"`
-	Configurations     []ConfigurationResponse `json:"configurations"`
-	Media              []MediaResponse         `json:"media"`
-	Documents          []DocumentResponse      `json:"documents"`
-	RERADetails        *RERAResponse           `json:"rera_details,omitempty"`
-	Purpose            string                  `json:"purpose"`
-	AvailabilityStatus string                  `json:"availability_status"`
-	PostedByType       string                  `json:"posted_by_type"`
+	ID                       uint                    `json:"id"`
+	IsProject                bool                    `json:"is_project"`
+	Name                     string                  `json:"name"`
+	Slug                     string                  `json:"slug"`
+	ProjectName              string                  `json:"project_name"`
+	BuilderName              string                  `json:"builder_name"`
+	PropertyType             string                  `json:"property_type"`
+	PropertyStatus           string                  `json:"property_status"`
+	ConstructionStatus       string                  `json:"construction_status"`
+	City                     *NameIDResponse         `json:"city,omitempty"`
+	Locality                 *NameIDResponse         `json:"locality,omitempty"`
+	Builder                  *BuilderResponse        `json:"builder,omitempty"`
+	Address                  string                  `json:"address"`
+	Pincode                  string                  `json:"pincode"`
+	Latitude                 float64                 `json:"latitude"`
+	Longitude                float64                 `json:"longitude"`
+	Description              string                  `json:"description"`
+	MinPrice                 float64                 `json:"min_price"`
+	MaxPrice                 float64                 `json:"max_price"`
+	MinArea                  float64                 `json:"min_area"`
+	MaxArea                  float64                 `json:"max_area"`
+	PossessionDate           *string                 `json:"possession_date"`
+	IsFeatured               bool                    `json:"is_featured"`
+	IsRERAVerified           bool                    `json:"is_rera_verified"`
+	IsFavorite               bool                    `json:"is_favorite"`
+	ViewCount                int64                   `json:"view_count"`
+	InquiryCount             int64                   `json:"inquiry_count"`
+	FavoriteCount            int64                   `json:"favorite_count"`
+	CoverImage               string                  `json:"cover_image"`
+	Configurations           []ConfigurationResponse `json:"configurations"`
+	Media                    []MediaResponse         `json:"media"`
+	Documents                []DocumentResponse      `json:"documents"`
+	ConstructionTags         []string                `json:"construction_tags"`
+	ConstructionTagsOverride bool                    `json:"construction_tags_override"`
+	BrokerageDetails         string                  `json:"brokerage_details,omitempty"`
+	// ListingLabel is BROKER, OWNER or empty; see services.listingLabel.
+	ListingLabel       string        `json:"listing_label,omitempty"`
+	RERADetails        *RERAResponse `json:"rera_details,omitempty"`
+	Purpose            string        `json:"purpose"`
+	AvailabilityStatus string        `json:"availability_status"`
+	PostedByType       string        `json:"posted_by_type"`
 	// ListingExpiryDate is set on rentals only. An owner cannot renew a listing
 	// they cannot see the expiry of, so it belongs in the detail payload.
-	ListingExpiryDate *string           `json:"listing_expiry_date,omitempty"`
-	RentalDetails     *RentalResponse   `json:"rental_details,omitempty"`
-	Amenities         []AmenityResponse `json:"amenities"`
-	RejectionReason   string            `json:"rejection_reason,omitempty"`
-	MetaTitle         string            `json:"meta_title,omitempty"`
-	MetaDescription   string            `json:"meta_description,omitempty"`
-	CreatedAt         string            `json:"created_at"`
-	UpdatedAt         string            `json:"updated_at"`
+	ListingExpiryDate *string         `json:"listing_expiry_date,omitempty"`
+	RentalDetails     *RentalResponse `json:"rental_details,omitempty"`
+	// PendingRevision: changes to this live listing waiting for approval.
+	// The owner's copy shows the changes; the public copy never carries it.
+	PendingRevision *RevisionResponse `json:"pending_revision,omitempty"`
+	Amenities       []AmenityResponse `json:"amenities"`
+	RejectionReason string            `json:"rejection_reason,omitempty"`
+	MetaTitle       string            `json:"meta_title,omitempty"`
+	MetaDescription string            `json:"meta_description,omitempty"`
+	CreatedAt       string            `json:"created_at"`
+	UpdatedAt       string            `json:"updated_at"`
 }
 
 // PropertyCard is the compact listing payload.
 type PropertyCard struct {
 	ID                 uint            `json:"id"`
+	HasPendingChanges  bool            `json:"has_pending_changes,omitempty"`
+	IsProject          bool            `json:"is_project"`
+	PostedByType       string          `json:"posted_by_type,omitempty"`
 	Name               string          `json:"name"`
 	Slug               string          `json:"slug"`
 	BuilderName        string          `json:"builder_name"`
 	PropertyType       string          `json:"property_type"`
 	PropertyStatus     string          `json:"property_status"`
 	ConstructionStatus string          `json:"construction_status"`
+	ConstructionTags   []string        `json:"construction_tags"`
+	BrokerageDetails   string          `json:"brokerage_details,omitempty"`
+	ListingLabel       string          `json:"listing_label,omitempty"`
 	City               string          `json:"city"`
 	CitySlug           string          `json:"city_slug"`
 	Locality           string          `json:"locality"`
@@ -199,6 +232,9 @@ type MediaResponse struct {
 	ThumbnailURL string `json:"thumbnail_url"`
 	DisplayOrder int    `json:"display_order"`
 	IsCoverImage bool   `json:"is_cover_image"`
+	// PendingReview: added to a live listing, not shown publicly until the
+	// listing's changes are approved.
+	PendingReview bool `json:"pending_review,omitempty"`
 }
 
 type DocumentResponse struct {
@@ -218,6 +254,8 @@ type RERAResponse struct {
 	CompletionDate     string `json:"completion_date"`
 	VerificationStatus string `json:"verification_status"`
 	VerifiedAt         string `json:"verified_at,omitempty"`
+	// ReviewNote is the administrator's evidence note; never sent publicly.
+	ReviewNote string `json:"review_note,omitempty"`
 }
 
 // BuilderResponse is the public builder summary shown on a property page.
@@ -226,7 +264,6 @@ type BuilderResponse struct {
 	CompanyName     string `json:"company_name"`
 	LogoURL         string `json:"logo_url"`
 	Description     string `json:"description"`
-	Website         string `json:"website"`
 	RERARegNo       string `json:"rera_reg_no"`
 	TotalProperties int    `json:"total_properties"`
 	// Who posted it and how far they have been checked. A renter dealing with
@@ -262,6 +299,7 @@ type CityResponse struct {
 	Longitude    float64 `json:"longitude"`
 	IsPopular    bool    `json:"is_popular"`
 	DisplayOrder int     `json:"display_order"`
+	IsLive       bool    `json:"is_live"`
 }
 
 type LocalityResponse struct {
@@ -314,9 +352,12 @@ type PropertyListQuery struct {
 	PossessionBefore   string  `query:"possession_before"`
 	Featured           string  `query:"featured"`
 	RERAVerified       string  `query:"rera_verified"`
-	Search             string  `query:"q"`
-	SortBy             string  `query:"sort"`
-	SortOrder          string  `query:"order"`
+	// Project is "true" for builder projects only, "false" for individual
+	// properties only; empty means both.
+	Project   string `query:"project"`
+	Search    string `query:"q"`
+	SortBy    string `query:"sort"`
+	SortOrder string `query:"order"`
 }
 
 type AdminPropertyListQuery struct {
@@ -332,6 +373,9 @@ type AdminPropertyListQuery struct {
 	// Empty means both, so the existing queue is unchanged.
 	Purpose      string `query:"purpose"`
 	Availability string `query:"availability"`
+	// Project narrows to builder projects ("true") or to individual posts
+	// ("false"): an administrator manages the two separately.
+	Project string `query:"project"`
 }
 
 type ApprovePropertyRequest struct {
@@ -345,7 +389,9 @@ type RejectPropertyRequest struct {
 
 // VerifyRERARequest records an administrator decision on a registration number.
 type VerifyRERARequest struct {
-	Status string `json:"status" validate:"required,oneof=PENDING_VERIFICATION VERIFIED REJECTED NOT_AVAILABLE"`
+	Status string `json:"status" validate:"required,oneof=PENDING_VERIFICATION VERIFIED REJECTED NOT_AVAILABLE VERIFIED_EXEMPTION RESTRICTED"`
+	// Note records the evidence reviewed. It is required for an exemption.
+	Note string `json:"note" validate:"omitempty,max=2000"`
 }
 
 type PropertySummary struct {
@@ -388,6 +434,7 @@ type UploadedFileResponse struct {
 type RentalResponse struct {
 	MonthlyRent         float64  `json:"monthly_rent"`
 	SecurityDeposit     float64  `json:"security_deposit"`
+	DepositMonths       int      `json:"deposit_months"`
 	MaintenanceAmount   float64  `json:"maintenance_amount"`
 	MaintenanceIncluded bool     `json:"maintenance_included"`
 	AvailableFrom       string   `json:"available_from,omitempty"`
@@ -403,8 +450,11 @@ type RentalResponse struct {
 // RentalRequest is the builder- or owner-facing payload for rental terms. It
 // accompanies a property whose purpose is RENT.
 type RentalRequest struct {
-	MonthlyRent         float64  `json:"monthly_rent" validate:"required,gt=0"`
-	SecurityDeposit     float64  `json:"security_deposit" validate:"gte=0"`
+	// MonthlyRent may be left at zero on a draft; submitting requires it.
+	MonthlyRent     float64 `json:"monthly_rent" validate:"gte=0"`
+	SecurityDeposit float64 `json:"security_deposit" validate:"gte=0"`
+	// DepositMonths, when given, sets the deposit to that many months' rent.
+	DepositMonths       int      `json:"deposit_months" validate:"gte=0,lte=24"`
 	MaintenanceAmount   float64  `json:"maintenance_amount" validate:"gte=0"`
 	MaintenanceIncluded bool     `json:"maintenance_included"`
 	AvailableFrom       string   `json:"available_from" validate:"omitempty,datetime=2006-01-02"`

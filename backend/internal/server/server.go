@@ -6,6 +6,8 @@ package server
 
 import (
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -58,6 +60,8 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	reportRepo := repositories.NewReportRepository(db)
 	alertRepo := repositories.NewAlertRepository(db)
 	statsRepo := repositories.NewStatsRepository(db)
+	crmRepo := repositories.NewCRMRepository(db)
+	siteRepo := repositories.NewSiteRepository(db)
 
 	// Cross-cutting infrastructure.
 	jwtService := auth.NewJWTService(cfg.JWT.Secret, cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL, cfg.JWT.Issuer)
@@ -73,6 +77,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	geoService := services.NewGeoService(geoRepo, redis)
 	cmsService := services.NewCMSService(cmsRepo, geoRepo, propertyService, redis)
 	mediaService := services.NewMediaService(mediaRepo, propertyRepo, store, propertyService)
+	propertyService.SetReviewSupport(repositories.NewRevisionRepository(db), userRepo, store)
 	alertService := services.NewAlertService(alertRepo, accountRepo, geoRepo, notifier)
 	adminService := services.NewAdminService(propertyRepo, userRepo, accountRepo, engagementRepo,
 		notifier, propertyService, alertService)
@@ -81,8 +86,18 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	visitService := services.NewVisitService(visitRepo, propertyRepo, accountRepo,
 		engagementRepo, notifier, cfg)
 	reportService := services.NewReportService(reportRepo, propertyRepo, accountRepo, userRepo)
-	expiryService := services.NewExpiryService(propertyRepo, accountRepo)
+	expiryService := services.NewExpiryService(propertyRepo, accountRepo, cfg.Rental.ResaleListingDays)
 	seoService := services.NewSEOService(propertyRepo, geoRepo, cmsRepo, cfg)
+	// The CRM files every enquiry and contact attempt on a customer profile.
+	crmService := services.NewCRMService(crmRepo, userRepo, accountRepo, propertyRepo, cfg)
+	leadService := services.NewLeadService(crmService, notifier, cfg)
+	siteService := services.NewSiteService(siteRepo, propertyRepo, mediaRepo, engagementRepo,
+		userRepo, accountRepo, authService, store, notifier, cfg)
+	// WhatsApp actions use the central NestSpace number from the settings.
+	engagementService.SetCentralWhatsApp(siteService.CentralWhatsApp)
+	engagementService.SetCRM(crmService)
+	visitService.SetCRM(crmService)
+	siteService.SetCRM(crmService)
 
 	// Handlers: HTTP only.
 	handlerSet := routes.Handlers{
@@ -97,6 +112,9 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 		Admin: handlers.NewAdminHandler(adminService, analyticsService, propertyService,
 			geoService, cmsService, engagementService, mediaService, reportService,
 			expiryService),
+		Lead: handlers.NewLeadHandler(leadService),
+		CRM:  handlers.NewCRMHandler(crmService),
+		Site: handlers.NewSiteHandler(siteService, propertyService, engagementService),
 	}
 
 	e := echo.New()
@@ -122,6 +140,16 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 
 	// Uploaded files are served from disk under the local storage driver.
 	if cfg.Storage.Driver == "local" || cfg.Storage.Driver == "" {
+		// Private files (resumes) live under uploads/private and are served
+		// only through authenticated endpoints, never as static files.
+		e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
+			return func(c echo.Context) error {
+				if strings.HasPrefix(path.Clean(c.Request().URL.Path), "/uploads/private") {
+					return c.NoContent(http.StatusNotFound)
+				}
+				return next(c)
+			}
+		})
 		e.Static("/uploads", cfg.Storage.LocalDir)
 	}
 

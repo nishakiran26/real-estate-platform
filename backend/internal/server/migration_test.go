@@ -74,9 +74,10 @@ func TestExistingPropertyPathDefaultsToBuy(t *testing.T) {
 	if property.PostedByType != models.PostedByClient {
 		t.Errorf("PostedByType = %q, want CLIENT", property.PostedByType)
 	}
-	// A sale listing never expires and has no separate owner record.
-	if property.ListingExpiryDate != nil {
-		t.Error("a sale listing was given a listing expiry date")
+	// A resale listing expires like a rental does, and has no separate
+	// owner record.
+	if property.ListingExpiryDate == nil {
+		t.Error("a resale listing was not given a listing expiry date")
 	}
 	if property.OwnerUserID != nil {
 		t.Error("OwnerUserID should be nil when the poster is the owner")

@@ -125,7 +125,8 @@ func TestBuySearchIsUnaffectedByRentals(t *testing.T) {
 	if first["purpose"] != "BUY" {
 		t.Errorf("purpose = %v, want BUY", first["purpose"])
 	}
-	if first["name"] != "Sale Residency" {
+	// Listing titles are stored in capitals.
+	if first["name"] != "SALE RESIDENCY" {
 		t.Errorf("name = %v, want the sale listing", first["name"])
 	}
 }

@@ -11,14 +11,46 @@ import (
 	"gorm.io/gorm"
 )
 
+// StartCRMWorker copies enquiries from before the CRM into it once, then on a
+// timer sends due follow-up reminders and copies changed leads to Google
+// Sheets. It returns a function that stops it.
+func StartCRMWorker(cfg *config.Config, db *gorm.DB) func() {
+	crm := services.NewCRMService(
+		repositories.NewCRMRepository(db),
+		repositories.NewUserRepository(db),
+		repositories.NewAccountRepository(db),
+		repositories.NewPropertyRepository(db),
+		cfg,
+	)
+	interval := time.Duration(cfg.CRM.WorkerIntervalSec) * time.Second
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		if err := crm.Backfill(ctx); err != nil {
+			logger.Log.Error("could not copy older enquiries into the CRM", "error", err)
+		}
+		if interval <= 0 {
+			logger.Log.Info("CRM reminders and Google Sheets sync are off (CRM_WORKER_INTERVAL_SECONDS=0)")
+			return
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			crm.RunWorker(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return cancel
+}
+
 // StartExpirySweep runs the stale-rental sweep on a timer and returns a function
 // that stops it. Rental stock turns over in weeks: a listing nobody has
 // confirmed in two months is the fastest way for a rental site to lose a
 // renter's trust, so retiring them cannot wait for someone to press a button.
-//
-// This is a ticker rather than a scheduler because it is the only recurring job
-// the platform has. A second one would be the moment to introduce a real
-// scheduler instead of a second goroutine here.
 func StartExpirySweep(cfg *config.Config, db *gorm.DB) func() {
 	interval := time.Duration(cfg.Rental.SweepIntervalHours) * time.Hour
 	if interval <= 0 {
@@ -29,6 +61,7 @@ func StartExpirySweep(cfg *config.Config, db *gorm.DB) func() {
 	expiry := services.NewExpiryService(
 		repositories.NewPropertyRepository(db),
 		repositories.NewAccountRepository(db),
+		cfg.Rental.ResaleListingDays,
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())

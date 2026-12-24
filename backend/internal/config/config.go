@@ -16,6 +16,9 @@ type Config struct {
 		Env         string
 		URL         string // public URL of this API
 		FrontendURL string // public URL of the SPA, used in emails and share links
+		// LeadEmail receives a copy of every general enquiry. Empty sends none;
+		// administrators still see each one in the console.
+		LeadEmail string
 	}
 	Server struct {
 		Port            string
@@ -40,6 +43,24 @@ type Config struct {
 	OTP struct {
 		TTL         int // seconds
 		MaxAttempts int
+		// MobileEnabled switches SMS codes on. It stays off until an SMS
+		// provider is bought and approved; until then every code goes by email
+		// and the mobile number is a contact detail and login identifier only.
+		MobileEnabled bool
+	}
+	// CRM covers the sales pipeline's background work.
+	CRM struct {
+		// SheetsWebhookURL is the Google Apps Script web app that writes leads
+		// to the team's Google Sheet. Empty turns the sync off.
+		SheetsWebhookURL string
+		// SheetsSecret must match the SECRET in that script, so nobody else
+		// can write to the sheet.
+		SheetsSecret string
+		// SheetName is the tab the leads are written to.
+		SheetName string
+		// WorkerIntervalSec is how often pending syncs and due follow-up
+		// reminders are processed. Zero stops the background job.
+		WorkerIntervalSec int
 	}
 	CORS struct {
 		Origins []string
@@ -73,6 +94,9 @@ type Config struct {
 		// ListingDays is how long a new rental stays live before the owner must
 		// renew it. Sale listings never expire.
 		ListingDays int
+		// ResaleListingDays is the same for an owner's or broker's sale
+		// listing. Builder projects never expire.
+		ResaleListingDays int
 		// SweepIntervalHours is how often stale rentals are retired and owners
 		// warned. Zero switches the background sweep off, leaving the manual
 		// administrator trigger as the only way to run it.
@@ -94,10 +118,11 @@ type Config struct {
 // Load reads the environment, applying development-friendly defaults.
 func Load() *Config {
 	c := &Config{}
-	c.App.Name = getenv("APP_NAME", "RERA Property Platform")
+	c.App.Name = getenv("APP_NAME", "NestSpace")
 	c.App.Env = getenv("APP_ENV", "development")
 	c.App.URL = getenv("APP_URL", "http://localhost:8080")
 	c.App.FrontendURL = getenv("FRONTEND_URL", "http://localhost:5173")
+	c.App.LeadEmail = getenv("LEAD_NOTIFY_EMAIL", "")
 
 	c.Server.Port = getenv("PORT", "8080")
 	c.Server.ReadTimeoutSec = getenvInt("SERVER_READ_TIMEOUT", 30)
@@ -122,6 +147,12 @@ func Load() *Config {
 
 	c.OTP.TTL = getenvInt("OTP_TTL", 300)
 	c.OTP.MaxAttempts = getenvInt("OTP_MAX_ATTEMPTS", 5)
+	c.OTP.MobileEnabled = getenvBool("OTP_MOBILE_ENABLED", false)
+
+	c.CRM.SheetsWebhookURL = getenv("GOOGLE_SHEETS_WEBHOOK_URL", "")
+	c.CRM.SheetsSecret = getenv("GOOGLE_SHEETS_SECRET", "")
+	c.CRM.SheetName = getenv("GOOGLE_SHEETS_TAB", "Leads")
+	c.CRM.WorkerIntervalSec = getenvInt("CRM_WORKER_INTERVAL_SECONDS", 60)
 
 	c.CORS.Origins = splitAndTrim(getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"))
 
@@ -154,6 +185,7 @@ func Load() *Config {
 	c.RateLimit.PublicPerMinute = getenvInt("RATE_LIMIT_PUBLIC", 120)
 
 	c.Rental.ListingDays = getenvInt("RENTAL_LISTING_DAYS", 60)
+	c.Rental.ResaleListingDays = getenvInt("RESALE_LISTING_DAYS", 90)
 	c.Rental.SweepIntervalHours = getenvInt("RENTAL_SWEEP_INTERVAL_HOURS", 6)
 
 	c.Seed.AdminEmail = getenv("ADMIN_EMAIL", "admin@reraproperties.local")

@@ -1,4 +1,4 @@
-const APP_NAME = import.meta.env.VITE_APP_NAME || 'RERA Property Platform'
+const APP_NAME = import.meta.env.VITE_APP_NAME || 'NestSpace'
 
 /**
  * Writes page metadata into the document head. The API returns a meta title and

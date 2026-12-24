@@ -59,9 +59,24 @@ func (m *AuthMiddleware) RequireRole(roles ...string) echo.MiddlewareFunc {
 					}
 				}
 			}
-			return c.JSON(http.StatusForbidden, dto.NewErrorResponse("You do not have permission to perform this action", nil))
+			return c.JSON(http.StatusForbidden, dto.NewErrorResponse(roleMessage(roles), nil))
 		}
 	}
+}
+
+// roleMessage says why the caller was turned away and what to do about it.
+func roleMessage(roles []string) string {
+	for _, r := range roles {
+		if r == RoleClient {
+			return "This account cannot post properties. Posting needs an owner, broker or builder account: choose Post a property and turn on posting for your account, then try again."
+		}
+	}
+	for _, r := range roles {
+		if r == RoleCustomer {
+			return "This page is for buyer and renter accounts."
+		}
+	}
+	return "This page is for NestSpace administrators only."
 }
 
 func (m *AuthMiddleware) parse(c echo.Context) (*auth.Claims, error) {

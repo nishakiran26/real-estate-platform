@@ -64,6 +64,37 @@ const routes = [
         component: () => import('@/views/public/PropertyListView.vue'),
         meta: { purpose: 'RENT' },
       },
+      // Builder projects only: the same list view, pinned to project=true.
+      {
+        path: 'projects',
+        name: 'projects',
+        component: () => import('@/views/public/PropertyListView.vue'),
+        meta: { title: 'New projects', project: true },
+      },
+      {
+        path: 'sell',
+        name: 'sell',
+        component: () => import('@/views/public/SellView.vue'),
+        meta: { title: 'Sell or rent out your property' },
+      },
+      {
+        path: 'broker',
+        name: 'broker',
+        component: () => import('@/views/public/BrokerView.vue'),
+        meta: { title: 'For brokers' },
+      },
+      {
+        path: 'career',
+        name: 'careers',
+        component: () => import('@/views/public/CareerView.vue'),
+        meta: { title: 'Career' },
+      },
+      {
+        path: 'contact',
+        name: 'contact',
+        component: () => import('@/views/public/ContactView.vue'),
+        meta: { title: 'Contact us' },
+      },
       {
         path: 'builders/:id',
         name: 'builder',
@@ -267,6 +298,25 @@ const routes = [
         component: () => import('@/views/admin/ClientsView.vue'),
         meta: { title: 'Builder management' },
       },
+      // The CRM: every enquiry, one profile per customer.
+      {
+        path: 'crm',
+        name: 'admin-crm',
+        component: () => import('@/views/admin/crm/CrmLeadsView.vue'),
+        meta: { title: 'Customers (CRM)' },
+      },
+      {
+        path: 'crm/enquiries',
+        name: 'admin-crm-enquiries',
+        component: () => import('@/views/admin/crm/NewEnquiriesView.vue'),
+        meta: { title: 'New enquiries' },
+      },
+      {
+        path: 'crm/leads/:id',
+        name: 'admin-crm-lead',
+        component: () => import('@/views/admin/crm/CrmLeadView.vue'),
+        meta: { title: 'Customer profile' },
+      },
       {
         path: 'inquiries',
         name: 'admin-inquiries',
@@ -302,6 +352,24 @@ const routes = [
         name: 'admin-analytics',
         component: () => import('@/views/admin/AnalyticsView.vue'),
         meta: { title: 'Analytics' },
+      },
+      {
+        path: 'careers',
+        name: 'admin-careers',
+        component: () => import('@/views/admin/CareersView.vue'),
+        meta: { title: 'Careers' },
+      },
+      {
+        path: 'brochures',
+        name: 'admin-brochures',
+        component: () => import('@/views/admin/BrochureRequestsView.vue'),
+        meta: { title: 'Brochure downloads' },
+      },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/views/admin/SiteSettingsView.vue'),
+        meta: { title: 'Site settings' },
       },
       {
         path: 'audit',
@@ -360,7 +428,7 @@ router.beforeEach(async (to) => {
   return true
 })
 
-const APP_NAME = import.meta.env.VITE_APP_NAME || 'RERA Property Platform'
+const APP_NAME = import.meta.env.VITE_APP_NAME || 'NestSpace'
 
 router.afterEach((to) => {
   // Views with richer titles (a property page) overwrite this in onMounted.

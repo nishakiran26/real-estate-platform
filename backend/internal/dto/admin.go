@@ -8,6 +8,9 @@ type CreateCityRequest struct {
 	Longitude    float64 `json:"longitude" validate:"omitempty,gte=-180,lte=180"`
 	IsPopular    bool    `json:"is_popular"`
 	DisplayOrder int     `json:"display_order"`
+	// IsLive opens the city for listings and search. Omitted keeps the current
+	// value, so an older form that does not send it cannot switch a city off.
+	IsLive *bool `json:"is_live"`
 }
 
 type CreateLocalityRequest struct {

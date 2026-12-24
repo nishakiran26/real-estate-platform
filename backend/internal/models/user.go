@@ -9,22 +9,23 @@ import (
 
 type User struct {
 	BaseModel
-	Email                   string     `gorm:"size:255;uniqueIndex;not null" json:"email"`
-	Mobile                  string     `gorm:"size:15;uniqueIndex;not null" json:"mobile"`
-	PasswordHash            string     `gorm:"size:255;not null" json:"-"`
-	FullName                string     `gorm:"size:255;not null" json:"full_name"`
-	AvatarURL               string     `gorm:"size:512" json:"avatar_url"`
-	Status                  Status     `gorm:"size:20;default:ACTIVE;not null" json:"status"`
-	EmailVerified           bool       `gorm:"default:false" json:"email_verified"`
-	MobileVerified          bool       `gorm:"default:false" json:"mobile_verified"`
-	EmailVerifyToken        string     `gorm:"size:255" json:"-"`
-	LastLoginAt             *time.Time `json:"last_login_at"`
-	ConsentPropertyUpdates  bool       `gorm:"default:false" json:"consent_property_updates"`
-	ConsentNewProjectAlerts bool       `gorm:"default:false" json:"consent_new_project_alerts"`
-	ConsentPromotional      bool       `gorm:"default:false" json:"consent_promotional"`
-	ConsentWhatsApp         bool       `gorm:"default:false" json:"consent_whatsapp"`
-	ConsentEmail            bool       `gorm:"default:true" json:"consent_email"`
-	ConsentUpdatedAt        *time.Time `json:"consent_updated_at"`
+	// Email is optional: a person can register with a mobile number alone.
+	Email                   OptionalString `gorm:"size:255;uniqueIndex" json:"email"`
+	Mobile                  string         `gorm:"size:15;uniqueIndex;not null" json:"mobile"`
+	PasswordHash            string         `gorm:"size:255;not null" json:"-"`
+	FullName                string         `gorm:"size:255;not null" json:"full_name"`
+	AvatarURL               string         `gorm:"size:512" json:"avatar_url"`
+	Status                  Status         `gorm:"size:20;default:ACTIVE;not null" json:"status"`
+	EmailVerified           bool           `gorm:"default:false" json:"email_verified"`
+	MobileVerified          bool           `gorm:"default:false" json:"mobile_verified"`
+	EmailVerifyToken        string         `gorm:"size:255" json:"-"`
+	LastLoginAt             *time.Time     `json:"last_login_at"`
+	ConsentPropertyUpdates  bool           `gorm:"default:false" json:"consent_property_updates"`
+	ConsentNewProjectAlerts bool           `gorm:"default:false" json:"consent_new_project_alerts"`
+	ConsentPromotional      bool           `gorm:"default:false" json:"consent_promotional"`
+	ConsentWhatsApp         bool           `gorm:"default:false" json:"consent_whatsapp"`
+	ConsentEmail            bool           `gorm:"default:true" json:"consent_email"`
+	ConsentUpdatedAt        *time.Time     `json:"consent_updated_at"`
 
 	Roles         []Role         `gorm:"many2many:user_roles;" json:"roles,omitempty"`
 	RefreshTokens []RefreshToken `json:"-"`
@@ -69,7 +70,8 @@ type LoginHistory struct {
 
 type OTPRequest struct {
 	BaseModel
-	UserID      uint       `gorm:"index" json:"user_id"`
+	// UserID is empty for a brochure code, which needs no account.
+	UserID      *uint      `gorm:"index" json:"user_id"`
 	Email       string     `gorm:"size:255;index" json:"email"`
 	Mobile      string     `gorm:"size:15;index" json:"mobile"`
 	CodeHash    string     `gorm:"size:255;not null" json:"-"`

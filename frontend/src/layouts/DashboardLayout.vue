@@ -1,7 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import BrandLogo from '@/components/layout/BrandLogo.vue'
+import NotificationBell from '@/components/layout/NotificationBell.vue'
+import UserMenu from '@/components/layout/UserMenu.vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useCrmStore } from '@/stores/crm'
+import { useUiStore } from '@/stores/ui'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -12,8 +17,14 @@ const sidebarOpen = ref(false)
  * One shell serves all three consoles; the navigation is derived from the
  * caller's role, so a customer never sees a builder or admin link at all.
  */
+// The administrator adds and edits listings with the same form owners use,
+// under /client, so the admin menu stays up there too.
+const inAdminConsole = computed(
+  () => route.path.startsWith('/admin') || (auth.isAdmin && route.path.startsWith('/client')),
+)
+
 const sections = computed(() => {
-  if (route.path.startsWith('/admin')) {
+  if (inAdminConsole.value) {
     return [
       {
         label: 'Overview',
@@ -23,19 +34,35 @@ const sections = computed(() => {
         ],
       },
       {
-        label: 'Listings',
+        label: 'Projects',
         items: [
-          { name: 'admin-approvals', label: 'Approval queue', icon: '✓' },
-          { name: 'admin-properties', label: 'All properties', icon: '⌂' },
+          { name: 'admin-properties', query: { project: 'true' }, label: 'Projects', icon: '⌂' },
+          { name: 'client-property-new', label: 'Add a project', icon: '＋' },
+        ],
+      },
+      {
+        label: 'Property posts',
+        items: [
+          { name: 'admin-approvals', label: 'Waiting for approval', icon: '✓' },
+          { name: 'admin-properties', query: { project: 'false' }, label: 'Owner & broker posts', icon: '⌂' },
           { name: 'admin-reports', label: 'Reported listings', icon: '⚠' },
         ],
       },
       {
-        label: 'People',
+        label: 'Customers & enquiries',
         items: [
-          { name: 'admin-clients', label: 'Builders', icon: '⚒' },
-          { name: 'admin-users', label: 'Users', icon: '☺' },
-          { name: 'admin-inquiries', label: 'Leads', icon: '✉' },
+          { name: 'admin-crm-enquiries', label: 'New enquiries', icon: '✉', badge: 'enquiries' },
+          { name: 'admin-crm', label: 'Customers (CRM)', icon: '☺', badge: 'followups' },
+          { name: 'admin-inquiries', label: 'Property enquiries', icon: '⌂' },
+          { name: 'admin-brochures', label: 'Brochure downloads', icon: '📘' },
+          { name: 'admin-careers', label: 'Careers', icon: '💼' },
+        ],
+      },
+      {
+        label: 'Users',
+        items: [
+          { name: 'admin-users', label: 'All users', icon: '☺' },
+          { name: 'admin-clients', label: 'Owners, brokers & builders', icon: '⚒' },
         ],
       },
       {
@@ -43,7 +70,8 @@ const sections = computed(() => {
         items: [
           { name: 'admin-locations', label: 'Cities & localities', icon: '⚑' },
           { name: 'admin-amenities', label: 'Amenities', icon: '❋' },
-          { name: 'admin-content', label: 'Homepage content', icon: '❐' },
+          { name: 'admin-content', label: 'Homepage content & pages', icon: '❐' },
+          { name: 'admin-settings', label: 'Site settings', icon: '⚙' },
           { name: 'admin-audit', label: 'Audit log', icon: '⎗' },
         ],
       },
@@ -57,10 +85,10 @@ const sections = computed(() => {
         items: [{ name: 'client-dashboard', label: 'Dashboard', icon: '▤' }],
       },
       {
-        label: 'Projects',
+        label: 'Listings',
         items: [
-          { name: 'client-properties', label: 'My properties', icon: '⌂' },
-          { name: 'client-property-new', label: 'Add a property', icon: '＋' },
+          { name: 'client-properties', label: 'My listings', icon: '⌂' },
+          { name: 'client-property-new', label: 'Post a property', icon: '＋' },
         ],
       },
       {
@@ -108,12 +136,43 @@ const sections = computed(() => {
 })
 
 const consoleName = computed(() => {
-  if (route.path.startsWith('/admin')) return 'Admin console'
-  if (route.path.startsWith('/client')) return 'Builder portal'
+  if (inAdminConsole.value) return 'Admin console'
+  if (route.path.startsWith('/client')) return 'My listings'
   return 'My account'
 })
 
+// Several admin items share a route and differ by query, so the route name
+// alone cannot say which one is open.
+function isCurrent(item) {
+  if (route.name !== item.name) return false
+  const wanted = item.query || {}
+  const keys = new Set([...Object.keys(wanted), ...['project', 'tab'].filter((k) => k in route.query)])
+  return [...keys].every((key) => String(route.query[key] ?? '') === String(wanted[key] ?? ''))
+}
+
 watch(() => route.fullPath, () => (sidebarOpen.value = false))
+
+// Administrators see new enquiries arrive: a count in the menu, the bell, and
+// a toast when one comes in while the console is open.
+const crm = useCrmStore()
+const ui = useUiStore()
+function badgeFor(item) {
+  if (item.badge === 'enquiries') return crm.unseenEnquiries
+  if (item.badge === 'followups') return crm.followUpsDue
+  return 0
+}
+watch(
+  () => auth.isAdmin,
+  (isAdmin) => {
+    if (isAdmin) {
+      crm.start((arrived) => arrived.slice(0, 3).forEach((n) => ui.info(n.title)))
+    } else {
+      crm.stop()
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => crm.stop())
 
 async function logout() {
   await auth.logout()
@@ -125,9 +184,8 @@ async function logout() {
   <div class="dash">
     <aside class="sidebar" :class="{ open: sidebarOpen }">
       <RouterLink :to="{ name: 'home' }" class="brand">
-        <span class="brand-mark" aria-hidden="true">R</span>
         <span class="brand-text">
-          <strong>RERA</strong>
+          <BrandLogo dark size="21px" />
           <em>{{ consoleName }}</em>
         </span>
       </RouterLink>
@@ -137,12 +195,16 @@ async function logout() {
           <span class="nav-label">{{ section.label }}</span>
           <RouterLink
             v-for="item in section.items"
-            :key="item.name"
-            :to="{ name: item.name }"
+            :key="item.label"
+            :to="{ name: item.name, query: item.query }"
             class="nav-item"
+            :class="{ current: isCurrent(item) }"
           >
             <span class="nav-icon" aria-hidden="true">{{ item.icon }}</span>
             {{ item.label }}
+            <span v-if="badgeFor(item)" class="nav-badge" :title="item.badge === 'followups' ? 'Follow-ups due' : 'Not seen yet'">
+              {{ badgeFor(item) }}
+            </span>
           </RouterLink>
         </div>
       </nav>
@@ -163,12 +225,13 @@ async function logout() {
           ☰
         </button>
         <h2 class="page-title">{{ route.meta.title || consoleName }}</h2>
+        <NotificationBell v-if="auth.isAdmin" />
         <div class="user">
           <div class="user-meta hide-mobile">
             <strong class="small">{{ auth.displayName }}</strong>
             <span class="tiny muted">{{ auth.roles.join(', ') }}</span>
           </div>
-          <span class="avatar">{{ auth.initials }}</span>
+          <UserMenu />
         </div>
       </header>
 
@@ -177,8 +240,8 @@ async function logout() {
         class="verify-banner"
         role="status"
       >
-        Your contact details are not verified yet.
-        <RouterLink :to="{ name: 'verify-otp' }">Verify now</RouterLink>
+        Your email address is not verified yet.
+        <RouterLink :to="{ name: 'verify-otp', query: { email: auth.user?.email } }">Verify now</RouterLink>
       </div>
 
       <main class="page">
@@ -248,12 +311,17 @@ async function logout() {
   transition: all var(--transition);
 }
 .nav-item:hover { background: rgba(255, 255, 255, 0.08); color: var(--white); }
-.nav-item.router-link-exact-active {
+.nav-item.current {
   background: var(--brand-600);
   color: var(--white);
   font-weight: 600;
 }
 .nav-icon { width: 18px; text-align: center; opacity: 0.85; }
+.nav-badge {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-grid; place-items: center; background: var(--accent-600); color: var(--white);
+  font-size: 0.72rem; font-weight: 700;
+}
 
 .side-foot { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 12px; }
 
@@ -276,15 +344,6 @@ async function logout() {
 
 .user { display: flex; align-items: center; gap: 10px; }
 .user-meta { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-.avatar {
-  width: 34px; height: 34px;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--brand-50);
-  color: var(--brand-800);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
 
 .verify-banner {
   padding: 10px 22px;

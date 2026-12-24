@@ -86,8 +86,17 @@ export function relativeTime(value) {
 }
 
 /** Turns SNAKE_CASE enumerations into readable labels. */
+// Enum values whose wording the business chose, rather than the code name.
+const LABELS = {
+  UPCOMING: 'Coming Soon',
+  PENDING_VERIFICATION: 'Under Verification',
+  VERIFIED_EXEMPTION: 'Verified Exemption',
+  RESTRICTED: 'Restricted / Do Not Publish',
+}
+
 export function humanise(value) {
   if (!value) return ''
+  if (LABELS[value]) return LABELS[value]
   return String(value)
     .toLowerCase()
     .split('_')

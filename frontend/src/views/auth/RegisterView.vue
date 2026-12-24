@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
@@ -8,11 +8,13 @@ import { useSubmit } from '@/composables/useAsync'
 const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
+const route = useRoute()
 
 /**
  * What someone says they are, rather than which database role they map to. A
- * buyer and a renter are both customers; an owner, builder and agent all get a
- * listing account and differ only by profile type.
+ * buyer and a renter are both customers; an owner and a broker get a listing
+ * account and differ only by profile type. Builder projects are added by the
+ * administrator, so there is no self-service builder account.
  */
 const PROFILES = [
   {
@@ -29,26 +31,24 @@ const PROFILES = [
   },
   {
     value: 'OWNER',
-    label: 'Rent out or sell my property',
-    hint: 'List your own flat and receive enquiries',
-    listing: true,
-  },
-  {
-    value: 'BUILDER',
-    label: 'Builder or developer',
-    hint: 'List projects and manage leads',
+    label: 'Sell or rent out my property',
+    hint: 'Post your flat or house free and receive enquiries',
     listing: true,
   },
   {
     value: 'AGENT',
-    label: 'Real estate agent',
-    hint: 'List on behalf of owners',
+    label: 'I am a broker',
+    hint: 'Post properties for rent or sale free on behalf of owners',
     listing: true,
   },
 ]
 
+// ?type=OWNER from the Sell page, ?type=AGENT from the Broker page.
+const requestedType = String(route.query.type || '').toUpperCase()
+const initialType = PROFILES.some((p) => p.value === requestedType) ? requestedType : 'BUYER'
+
 const form = reactive({
-  profile_type: 'BUYER',
+  profile_type: initialType,
   full_name: '',
   email: '',
   mobile: '',
@@ -62,7 +62,7 @@ const form = reactive({
 
 // A customer can be looking to buy and to rent at once — one account, both
 // intents. Listing accounts are defined by their profile type instead.
-const intents = reactive({ BUY: true, RENT: false })
+const intents = reactive({ BUY: initialType !== 'RENTER', RENT: initialType === 'RENTER' })
 
 const selected = computed(() => PROFILES.find((p) => p.value === form.profile_type))
 const isListingAccount = computed(() => selected.value?.listing === true)
@@ -103,9 +103,22 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
     })
   },
   {
-    onSuccess: () => {
-      ui.success('Account created. Please verify your contact details.')
-      router.push({ name: 'verify-otp' })
+    onSuccess: (res) => {
+      // The account is ready. If an email was given, a code was sent to it:
+      // offer to verify it now (it can be skipped). Where the person was
+      // heading (posting a property) is kept.
+      const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        ? route.query.redirect
+        : null
+      if (res?.verification) {
+        ui.success(`Account created. We emailed a code to ${res.verification.sent_to} to verify your email.`)
+        const query = { email: res.user?.email || form.email.trim(), sent: '1' }
+        if (redirect) query.redirect = redirect
+        router.push({ name: 'verify-otp', query })
+        return
+      }
+      ui.success('Welcome to NestSpace!')
+      router.push(redirect || auth.homeRoute)
     },
   },
 )
@@ -154,6 +167,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
     <form @submit.prevent="submit()">
       <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
+
       <label class="field">
         <span class="label">Full name <span class="req">*</span></span>
         <input
@@ -168,15 +182,13 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
 
       <label v-if="isListingAccount" class="field">
         <span class="label">
-          {{ form.profile_type === "OWNER" ? "Your name or company (optional)" : "Company name" }}
-          <span v-if="form.profile_type !== 'OWNER'" class="req">*</span>
+          {{ form.profile_type === "OWNER" ? "Your name or company (optional)" : "Firm or agency name (optional)" }}
         </span>
         <input
           v-model="form.company_name"
           class="input"
           :class="{ 'input-error': fieldErrors.company_name }"
-          :required="form.profile_type !== 'OWNER'"
-          placeholder="Registered company or firm name"
+          placeholder="Leave blank to use your own name"
         />
         <span v-if="fieldErrors.company_name" class="field-error">
           {{ fieldErrors.company_name }}
@@ -185,15 +197,16 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
 
       <div class="form-grid">
         <label class="field">
-          <span class="label">Email <span class="req">*</span></span>
+          <span class="label">Email <span class="muted">(optional)</span></span>
           <input
             v-model="form.email"
             class="input"
             :class="{ 'input-error': fieldErrors.email }"
             type="email"
-            required
             autocomplete="email"
+            placeholder="you@example.com"
           />
+          <span class="field-hint">If you add one, we will send a code to verify it.</span>
           <span v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email }}</span>
         </label>
 

@@ -1,10 +1,12 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { publicApi } from '@/services/api'
 import { usePropertyStore } from '@/stores/property'
 import { useSeo } from '@/composables/useSeo'
 import HeroSearch from '@/components/property/HeroSearch.vue'
 import PropertyGrid from '@/components/property/PropertyGrid.vue'
+import EnquiryPopup from '@/components/feedback/EnquiryPopup.vue'
+import { APP_NAME } from '@/utils/site'
 
 const store = usePropertyStore()
 const { setMeta } = useSeo()
@@ -12,14 +14,36 @@ const { setMeta } = useSeo()
 const home = ref(null)
 const loading = ref(true)
 const recentlyViewed = ref([])
+const enquiry = ref(null)
+const projects = ref([])
+const projectsLoading = ref(true)
+
+// Pune is live; every other city is shown as coming soon, plus a tile for the
+// cities that are not in the list yet.
+const cityTiles = computed(() => {
+  const live = store.cities.filter((city) => city.is_live)
+  const upcoming = store.cities.filter((city) => !city.is_live)
+  return [...live, ...upcoming]
+})
+
+async function loadProjects() {
+  try {
+    const res = await publicApi.properties({ purpose: 'BUY', project: 'true', per_page: 6 })
+    projects.value = res.data || []
+  } catch {
+    projects.value = []
+  } finally {
+    projectsLoading.value = false
+  }
+}
 
 onMounted(async () => {
   setMeta({
-    title: 'RERA Registered Flats and New Projects in Pune',
-    description:
-      'Discover RERA-registered flats, apartments and new residential projects in Pune, Mumbai and Bengaluru. Compare configurations, carpet area, price and possession dates.',
+    title: 'Buy, Rent or Sell Property in Pune',
+    description: `${APP_NAME}: verified flats, villas and new projects to buy or rent in Pune. Owners and brokers post free. Mumbai and Bengaluru coming soon.`,
   })
 
+  loadProjects()
   await store.loadReference()
   try {
     const res = await publicApi.homepage()
@@ -42,24 +66,28 @@ onMounted(async () => {
   <div>
     <section class="hero">
       <div class="container hero-inner">
-        <p class="eyebrow">RERA-registered projects only</p>
+        <p class="eyebrow">Now live in Pune · Mumbai &amp; Bengaluru coming soon</p>
         <h1 class="display">
-          Find a home you can verify,<br />
-          not just a brochure.
+          Buy, rent or sell your home<br />
+          with listings you can trust.
         </h1>
         <p class="lede">
-          Every project on this platform carries its RERA registration details and is reviewed
-          before it is published. Compare carpet area, price and possession across Pune.
+          Every listing on {{ APP_NAME }} is checked by our team before it is published. New
+          projects show their RERA registration, and owners and brokers post free.
         </p>
 
         <HeroSearch class="hero-search-wrap" />
+
+        <button class="enquire-btn" type="button" @click="enquiry?.show()">
+          Can't find it? Tell us your requirement →
+        </button>
 
         <div class="quick-links">
           <span class="tiny">Popular:</span>
           <RouterLink
             v-for="locality in store.localities.filter((l) => l.is_popular).slice(0, 5)"
             :key="locality.id"
-            :to="{ name: 'properties', query: { locality: locality.slug } }"
+            :to="{ name: 'properties', query: { city: 'pune', locality: locality.slug } }"
             class="quick-chip"
           >
             {{ locality.name }}
@@ -88,12 +116,31 @@ onMounted(async () => {
       </div>
     </section>
 
+    <section class="section-tight">
+      <div class="container">
+        <div class="post-cta card">
+          <div>
+            <span class="badge badge-featured">FREE</span>
+            <h3>Post your property free</h3>
+            <p class="small muted mb-0">
+              Owners and brokers can list flats, villas and bungalows for sale or rent at no cost.
+              Our team reviews each post before it goes live.
+            </p>
+          </div>
+          <div class="row-wrap">
+            <RouterLink class="btn btn-accent" :to="{ name: 'sell' }">Sell / rent out</RouterLink>
+            <RouterLink class="btn btn-outline" :to="{ name: 'broker' }">I am a broker</RouterLink>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section">
       <div class="container">
         <div class="section-head">
           <div>
-            <h2>Featured projects</h2>
-            <p>Handpicked RERA-registered developments</p>
+            <h2>Featured properties</h2>
+            <p>Handpicked homes, checked by our team</p>
           </div>
           <RouterLink class="btn btn-outline btn-sm" :to="{ name: 'properties' }">
             View all
@@ -157,24 +204,51 @@ onMounted(async () => {
       </div>
     </section>
 
+    <section v-if="projectsLoading || projects.length" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>New projects</h2>
+            <p>RERA-registered developments, published by our team</p>
+          </div>
+          <RouterLink class="btn btn-outline btn-sm" :to="{ name: 'projects' }">
+            All projects
+          </RouterLink>
+        </div>
+        <PropertyGrid :properties="projects" :loading="projectsLoading" :skeleton-count="3" />
+      </div>
+    </section>
+
     <section v-if="store.cities.length" class="section">
       <div class="container">
         <div class="section-head">
           <div>
-            <h2>Browse by city</h2>
-            <p>Where buyers are searching right now</p>
+            <h2>Cities</h2>
+            <p>Live in Pune today, with more cities on the way</p>
           </div>
         </div>
         <div class="grid grid-4">
-          <RouterLink
-            v-for="city in store.cities"
-            :key="city.id"
-            class="city-tile card"
-            :to="{ name: 'city', params: { citySlug: city.slug } }"
-          >
-            <strong>{{ city.name }}</strong>
-            <span class="tiny muted">{{ city.state }}</span>
-          </RouterLink>
+          <template v-for="city in cityTiles" :key="city.id">
+            <RouterLink
+              v-if="city.is_live"
+              class="city-tile card"
+              :to="{ name: 'city', params: { citySlug: city.slug } }"
+            >
+              <span class="badge badge-success">LIVE</span>
+              <strong>{{ city.name }}</strong>
+              <span class="tiny muted">{{ city.state }}</span>
+            </RouterLink>
+            <div v-else class="city-tile card upcoming" aria-disabled="true">
+              <span class="badge badge-neutral">UPCOMING SOON</span>
+              <strong>{{ city.name }}</strong>
+              <span class="tiny muted">{{ city.state }}</span>
+            </div>
+          </template>
+          <div class="city-tile card upcoming" aria-disabled="true">
+            <span class="badge badge-neutral">UPCOMING SOON</span>
+            <strong>Other cities</strong>
+            <span class="tiny muted">Across India</span>
+          </div>
         </div>
       </div>
     </section>
@@ -207,11 +281,11 @@ onMounted(async () => {
       <div class="container">
         <div class="trust card">
           <div>
-            <h3>Why the RERA number matters</h3>
+            <h3>Every listing is checked before it goes live</h3>
             <p class="small muted mb-0">
-              A registered project has filed its approvals, timelines and layout with the state
-              authority. We display the registration number, authority and completion date on every
-              listing so you can check it yourself before you commit.
+              Posts from owners and brokers are reviewed by our team before anyone else can see
+              them. New projects also show their RERA registration number, authority and
+              completion date so you can check them yourself before you commit.
             </p>
           </div>
           <RouterLink
@@ -223,13 +297,40 @@ onMounted(async () => {
         </div>
       </div>
     </section>
+
+    <EnquiryPopup ref="enquiry" />
   </div>
 </template>
 
 <style scoped>
+.enquire-btn {
+  display: inline-block;
+  margin: 0 0 20px; /* the search box above already leaves 16px */
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--white);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.enquire-btn:hover { background: var(--accent-600); border-color: var(--accent-600); }
+.post-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 22px 24px;
+  border-left: 4px solid var(--accent-600);
+}
+.post-cta h3 { margin: 6px 0 4px; }
+.city-tile.upcoming { opacity: 0.7; cursor: default; }
+.city-tile .badge { align-self: flex-start; margin-bottom: 4px; }
 .hero {
   background:
-    linear-gradient(180deg, rgba(8, 38, 42, 0.9) 0%, rgba(20, 81, 79, 0.86) 100%),
+    linear-gradient(180deg, rgba(11, 34, 57, 0.9) 0%, rgba(20, 52, 86, 0.86) 100%),
     url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1800&q=80&auto=format&fit=crop')
       center / cover no-repeat;
   color: var(--white);
@@ -290,7 +391,7 @@ onMounted(async () => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(8, 38, 42, 0.86) 25%, rgba(8, 38, 42, 0.3) 100%);
+  background: linear-gradient(90deg, rgba(11, 34, 57, 0.86) 25%, rgba(11, 34, 57, 0.3) 100%);
 }
 .promo-body { position: relative; z-index: 1; padding: 18px 20px; }
 .promo-body h3 { color: var(--white); margin-bottom: 4px; font-size: 1.05rem; }

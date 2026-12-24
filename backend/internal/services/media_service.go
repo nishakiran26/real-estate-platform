@@ -93,9 +93,18 @@ func (s *MediaService) UploadMedia(ctx context.Context, propertyID, clientID uin
 		StorageKey:   obj.Key,
 		IsCoverImage: mt == models.MediaCoverImage,
 	}
+	// A photo added to a live listing waits for approval with the listing's
+	// other changes; the public keeps seeing the approved photos.
+	p, perr := s.props.GetByID(ctx, propertyID)
+	if perr == nil && s.propSvc.NeedsPhotoReview(p, clientID) {
+		m.PendingReview = true
+	}
 	if err := s.media.AddMedia(ctx, m); err != nil {
 		_ = s.store.Delete(ctx, obj.Key) // do not leave an orphaned file behind
 		return nil, Internal("Could not save the media record", err)
+	}
+	if m.PendingReview {
+		s.propSvc.AttachPhoto(ctx, p, m, 0)
 	}
 	s.propSvc.InvalidateSearchCache(ctx)
 	resp := toMediaResponse(m)
@@ -263,12 +272,13 @@ func (s *MediaService) assertOwner(ctx context.Context, propertyID, clientID uin
 
 func toMediaResponse(m *models.PropertyMedia) dto.MediaResponse {
 	return dto.MediaResponse{
-		ID:           m.ID,
-		MediaType:    string(m.MediaType),
-		FileURL:      m.FileURL,
-		ThumbnailURL: m.ThumbnailURL,
-		DisplayOrder: m.DisplayOrder,
-		IsCoverImage: m.IsCoverImage,
+		ID:            m.ID,
+		MediaType:     string(m.MediaType),
+		FileURL:       m.FileURL,
+		ThumbnailURL:  m.ThumbnailURL,
+		DisplayOrder:  m.DisplayOrder,
+		IsCoverImage:  m.IsCoverImage,
+		PendingReview: m.PendingReview,
 	}
 }
 

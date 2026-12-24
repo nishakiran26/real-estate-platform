@@ -35,7 +35,24 @@ export const publicApi = {
   recommended: (limit = 8) => http.get('/properties/recommended', { params: { limit } }),
   whatsappLink: (key, configuration) =>
     http.get(`/properties/${key}/whatsapp`, { params: { configuration } }),
-  brochureUrl: (key, docId) => `${http.defaults.baseURL}/properties/${key}/documents/${docId}/download`,
+  // A brochure is released after the visitor verifies an emailed code; no
+  // account is needed. verify answers with a short-lived download_url.
+  brochureCode: (key, payload) => http.post(`/properties/${key}/brochure/code`, payload),
+  brochureVerify: (key, payload) => http.post(`/properties/${key}/brochure/verify`, payload),
+
+  // Central contact details and which journeys are switched on.
+  settings: () => http.get('/settings'),
+
+  // Career page.
+  careers: () => http.get('/careers'),
+  applyForJob: (fields, resume) => {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== null && value !== '') form.append(key, value)
+    }
+    if (resume) form.append('resume', resume)
+    return http.post('/careers/apply', form, { headers: { 'Content-Type': undefined } })
+  },
   cities: (params) => http.get('/cities', { params }),
   city: (slug) => http.get(`/cities/${slug}`),
   localities: (params) => http.get('/localities', { params }),
@@ -45,6 +62,10 @@ export const publicApi = {
   pages: () => http.get('/pages'),
   page: (slug) => http.get(`/pages/${slug}`),
   createInquiry: (payload) => http.post('/inquiries', payload),
+
+  // A general requirement not tied to a listing: the homepage popup, the broker
+  // page and the contact page. It goes to the administrators.
+  createLead: (payload) => http.post('/leads', payload),
 
   // The property is identified by the path, so a visitor cannot book a viewing
   // of one listing while looking at another.
@@ -85,6 +106,10 @@ export const customerApi = {
   markNotificationRead: (id) => http.put(`/customer/notifications/${id}/read`),
   markAllNotificationsRead: () => http.put('/customer/notifications/read-all'),
   notificationPreferences: () => http.get('/customer/notification-preferences'),
+
+  // Turns a buyer account into one that can also post properties, without a
+  // second registration. profile_type is OWNER or AGENT.
+  enableListingAccount: (payload) => http.post('/customer/listing-account', payload),
   saveNotificationPreferences: (payload) => http.put('/customer/notification-preferences', payload),
 }
 
@@ -100,6 +125,7 @@ export const clientApi = {
   updateProperty: (id, payload) => http.put(`/client/properties/${id}`, payload),
   deleteProperty: (id) => http.delete(`/client/properties/${id}`),
   submitProperty: (id) => http.post(`/client/properties/${id}/submit`),
+  withdrawRevision: (id) => http.delete(`/client/properties/${id}/revision`),
   statusHistory: (id) => http.get(`/client/properties/${id}/status-history`),
   propertyAnalytics: (id) => http.get(`/client/properties/${id}/analytics`),
 
@@ -142,6 +168,10 @@ export const adminApi = {
   startReview: (id) => http.put(`/admin/properties/${id}/review`),
   approveProperty: (id, payload) => http.put(`/admin/properties/${id}/approve`, payload),
   rejectProperty: (id, payload) => http.put(`/admin/properties/${id}/reject`, payload),
+  // Changes owners made to live listings, waiting for approval.
+  pendingRevisions: (params) => http.get('/admin/property-revisions', { params }),
+  approveRevision: (id) => http.put(`/admin/properties/${id}/revision/approve`),
+  rejectRevision: (id, payload) => http.put(`/admin/properties/${id}/revision/reject`, payload),
   verifyRera: (id, payload) => http.put(`/admin/properties/${id}/rera`, payload),
   setFeatured: (id, featured) =>
     http.put(`/admin/properties/${id}/featured`, null, { params: { featured } }),
@@ -154,6 +184,39 @@ export const adminApi = {
   roles: () => http.get('/admin/roles'),
 
   inquiries: (params) => http.get('/admin/inquiries', { params }),
+  // Every enquiry reaches the NestSpace team first; passing it on to the
+  // lister is an explicit decision.
+  shareInquiry: (id, shared) => http.put(`/admin/inquiries/${id}/share`, { shared }),
+  updateInquiryStatus: (id, payload) => http.put(`/admin/inquiries/${id}/status`, payload),
+
+  launchStats: () => http.get('/admin/launch-stats'),
+  saveSettings: (payload) => http.put('/admin/settings', payload),
+  brochureRequests: (params) => http.get('/admin/brochure-requests', { params }),
+
+  jobs: () => http.get('/admin/jobs'),
+  createJob: (payload) => http.post('/admin/jobs', payload),
+  updateJob: (id, payload) => http.put(`/admin/jobs/${id}`, payload),
+  deleteJob: (id) => http.delete(`/admin/jobs/${id}`),
+  jobApplications: (params) => http.get('/admin/job-applications', { params }),
+  updateJobApplication: (id, payload) => http.put(`/admin/job-applications/${id}`, payload),
+  // Resumes are private: fetched with the admin's session, never linked.
+  resume: (id) => http.get(`/admin/job-applications/${id}/resume`, { responseType: 'blob' }),
+
+  // Verify, or correct, whether a listing account is an owner or a broker.
+  setPosterType: (id, payload) => http.put(`/admin/clients/${id}/poster-type`, payload),
+
+  // The CRM: every enquiry and contact attempt, one profile per customer.
+  crmSummary: () => http.get('/admin/crm/summary'),
+  crmOptions: () => http.get('/admin/crm/options'),
+  crmEnquiries: (params) => http.get('/admin/crm/enquiries', { params }),
+  markEnquiriesSeen: (payload) => http.put('/admin/crm/enquiries/seen', payload),
+  crmLeads: (params) => http.get('/admin/crm/leads', { params }),
+  crmLead: (id) => http.get(`/admin/crm/leads/${id}`),
+  createCrmLead: (payload) => http.post('/admin/crm/leads', payload),
+  updateCrmLead: (id, payload) => http.put(`/admin/crm/leads/${id}`, payload),
+  addCrmNote: (id, payload) => http.post(`/admin/crm/leads/${id}/notes`, payload),
+  sheetStatus: () => http.get('/admin/crm/sheets'),
+  syncSheets: (all = false) => http.post('/admin/crm/sheets/sync', null, { params: all ? { all: 1 } : {} }),
 
   // Moderation: once anyone can post a flat, some listings are wrong or
   // dishonest, and someone has to answer for them.
