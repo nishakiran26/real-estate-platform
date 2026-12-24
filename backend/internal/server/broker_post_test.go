@@ -151,3 +151,42 @@ func TestLaterStepsSaveWithBlankOptionalFields(t *testing.T) {
 		}
 	}
 }
+
+// Descriptions have a minimum length, and the refusal says how many words are
+// needed and how many there are.
+func TestDescriptionsNeedEnoughWords(t *testing.T) {
+	env := setup(t)
+	cityID, localityID := env.seedLocation(t)
+	owner := env.registerOwner(t, "short@example.com", "9811100798", "Short Writer")
+
+	payload := propertyPayload(cityID, localityID, "Short Words Towers")
+	delete(payload, "rera")
+	payload["description"] = "Nice flat."
+	created := env.do(t, http.MethodPost, "/api/v1/client/properties", owner, payload)
+	if created.Status != http.StatusCreated {
+		t.Fatalf("a draft with a short description was not saved: %d (%s)", created.Status, created.Message)
+	}
+	id := int(created.Data["id"].(float64))
+	env.uploadImage(t, id, owner)
+	res := env.do(t, http.MethodPost, fmt.Sprintf("/api/v1/client/properties/%d/submit", id), owner, nil)
+	if res.Status != http.StatusBadRequest || !strings.Contains(res.Message, "at least 30 words (it has 2)") {
+		t.Errorf("a two-word description was submitted or not explained: %d (%s)", res.Status, res.Message)
+	}
+
+	admin := env.newAdmin(t, "words.admin@example.com", "9811100797")
+	job := env.do(t, http.MethodPost, "/api/v1/admin/jobs", admin, map[string]any{
+		"title": "Sales Executive", "description": "Sell flats.", "location": "Pune",
+	})
+	if job.Status == http.StatusCreated || !strings.Contains(job.Message, "at least 20 words (it has 2)") {
+		t.Errorf("a two-word role description was accepted or not explained: %d (%s)", job.Status, job.Message)
+	}
+}
+
+func TestANewVacancyNeedsARoleDescription(t *testing.T) {
+	env := setup(t)
+	admin := env.newAdmin(t, "nodesc.admin@example.com", "9811100796")
+	job := env.do(t, http.MethodPost, "/api/v1/admin/jobs", admin, map[string]any{"title": "Sales Executive", "location": "Pune"})
+	if job.Status == http.StatusCreated || !strings.Contains(job.Message, "at least 20 words (it has 0)") {
+		t.Errorf("a vacancy with no role description was accepted or not explained: %d (%s)", job.Status, job.Message)
+	}
+}

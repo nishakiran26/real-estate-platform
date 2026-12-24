@@ -290,8 +290,18 @@ func (s *SiteService) SaveJob(ctx context.Context, id uint, req dto.JobRequest) 
 		}
 		job = existing
 	}
+	// An update that leaves the description out (closing a vacancy, say)
+	// keeps the one stored. A new or changed description needs enough words;
+	// an older short one is not refused just because the vacancy is edited.
+	description := strings.TrimSpace(req.Description)
+	if id != 0 && description == "" {
+		description = job.Description
+	}
+	if n := WordCount(description); (id == 0 || description != job.Description) && n < MinJobDescriptionWords {
+		return nil, Invalid(fmt.Sprintf("Role description: please write at least %d words (it has %d).", MinJobDescriptionWords, n))
+	}
 	job.Title = strings.TrimSpace(req.Title)
-	job.Description = strings.TrimSpace(req.Description)
+	job.Description = description
 	job.Eligibility = strings.TrimSpace(req.Eligibility)
 	job.Location = strings.TrimSpace(req.Location)
 	job.EmploymentType = strings.TrimSpace(req.EmploymentType)

@@ -8,6 +8,8 @@ import { useUiStore } from '@/stores/ui'
 import { DOC_TYPES, MEDIA_TYPES, STATUS_VARIANT } from '@/utils/constants'
 import { formatDate, formatPrice, humanise } from '@/utils/format'
 import { CONFIGURATION_OPTIONS } from '@/utils/site'
+import { MIN_WORDS, wordCount } from '@/utils/words'
+import WordCounter from '@/components/common/WordCounter.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -182,7 +184,9 @@ function checkStep(key) {
       add('brokerage_details', 'State your brokerage, e.g. "1 month\'s rent" or "1% of the sale price". Brokers must disclose it.')
     }
     if (!String(form.address || '').trim()) add('address', 'Enter the address (street, landmark, area)')
-    if (!String(form.description || '').trim()) add('description', 'Write a short description of the property')
+    const words = wordCount(form.description)
+    if (!words) add('description', `Write a description of at least ${MIN_WORDS.property} words`)
+    else if (words < MIN_WORDS.property) add('description', `Description: at least ${MIN_WORDS.property} words are needed (${words} written, ${MIN_WORDS.property - words} more)`)
   }
   if (key === 'configurations') {
     if (isRent.value && !(Number(rental.monthly_rent) > 0)) add('rental.monthly_rent', 'Enter the monthly rent')
@@ -835,7 +839,7 @@ onMounted(async () => {
       </label>
 
       <label class="field">
-        <span class="label">Description <span class="req">*</span></span>
+        <span class="label">Description <span class="req">*</span> <span class="tiny muted">(minimum {{ MIN_WORDS.property }} words)</span></span>
         <textarea
           v-model="form.description"
           class="textarea"
@@ -847,6 +851,7 @@ onMounted(async () => {
               : 'Describe the home: floor, facing, parking, nearby schools, offices and transport.'
           "
         ></textarea>
+        <WordCounter :text="form.description" :min="MIN_WORDS.property" />
         <span v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description }}</span>
       </label>
 
@@ -1271,7 +1276,7 @@ onMounted(async () => {
           The size and price
         </li>
         <li :class="{ done: Boolean(form.address) }">The address</li>
-        <li :class="{ done: Boolean(form.description?.trim()) }">A description</li>
+        <li :class="{ done: wordCount(form.description) >= MIN_WORDS.property }">A description of at least {{ MIN_WORDS.property }} words</li>
         <li :class="{ done: !checkStep('media').length }">At least one property or society photo</li>
         <li v-if="isBroker" :class="{ done: Boolean(form.brokerage_details.trim()) }">Your brokerage</li>
         <li v-if="showRera" :class="{ done: Boolean(rera.registration_number) }">

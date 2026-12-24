@@ -691,8 +691,10 @@ func validateForSubmission(p *models.Property) error {
 	if strings.TrimSpace(p.Address) == "" {
 		add("basics", "address", "the "+what+" address")
 	}
-	if strings.TrimSpace(p.Description) == "" {
-		add("basics", "description", "a description of the "+what)
+	if n := WordCount(p.Description); n == 0 {
+		add("basics", "description", fmt.Sprintf("a description of the %s (at least %d words)", what, MinDescriptionWords))
+	} else if n < MinDescriptionWords {
+		add("basics", "description", fmt.Sprintf("a longer description: at least %d words (it has %d)", MinDescriptionWords, n))
 	}
 	if len(p.Configurations) == 0 {
 		add("configurations", "configurations", "the configuration (1 BHK, 2 BHK …)")
@@ -1010,6 +1012,16 @@ func toRERAModel(req *dto.RERARequest) (*models.RERADetails, error) {
 	r.CompletionDate = d
 	return r, nil
 }
+
+// The fewest words a description may have. The frontend shows the same
+// numbers (frontend/src/utils/words.js); change both together.
+const (
+	MinDescriptionWords    = 30 // a property or project description, checked on submission
+	MinJobDescriptionWords = 20 // a vacancy's role description
+)
+
+// WordCount counts the words in s, as the form's counter does.
+func WordCount(s string) int { return len(strings.Fields(s)) }
 
 func parseDate(s string) (*time.Time, error) {
 	s = strings.TrimSpace(s)

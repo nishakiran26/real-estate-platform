@@ -365,7 +365,7 @@ func propertyPayload(cityID, localityID uint, name string) map[string]any {
 		"locality_id":         localityID,
 		"address":             "Baner Road",
 		"pincode":             "411045",
-		"description":         "A RERA-registered project used by the integration tests.",
+		"description":         "A RERA-registered project used by the integration tests. A bright and airy home in a well kept society with covered parking, lift, power backup and round the clock security. Schools, hospitals, shops and the main road are within a short walk of the gate.",
 		"possession_date":     time.Now().AddDate(1, 0, 0).Format("2006-01-02"),
 		"configurations": []map[string]any{
 			{"name": "2 BHK", "carpet_area": 850, "bedrooms": 2, "bathrooms": 2, "price": 7500000},

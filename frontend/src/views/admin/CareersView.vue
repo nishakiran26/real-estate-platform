@@ -6,6 +6,8 @@ import { useUiStore } from '@/stores/ui'
 import { formatDateTime } from '@/utils/format'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import WordCounter from '@/components/common/WordCounter.vue'
+import { MIN_WORDS, wordCount } from '@/utils/words'
 
 /** Vacancies shown on the Career page, and the applications sent in. */
 const ui = useUiStore()
@@ -18,6 +20,9 @@ const editing = ref(null) // null | 'new' | job id
 const blank = () => ({ title: '', description: '', eligibility: '', location: 'Pune', employment_type: '', salary: '', status: 'OPEN', display_order: 0 })
 const job = reactive(blank())
 const savingJob = ref(false)
+// An older vacancy whose description is left as it was is not held to the
+// minimum; a new or changed one is (the server checks the same).
+const originalDescription = ref('')
 
 async function loadJobs() {
   try {
@@ -29,10 +34,17 @@ async function loadJobs() {
 
 function edit(item) {
   Object.assign(job, blank(), item || {})
+  originalDescription.value = item?.description || ''
   editing.value = item ? item.id : 'new'
 }
 
 async function saveJob() {
+  const words = wordCount(job.description)
+  const changed = editing.value === 'new' || String(job.description || '').trim() !== originalDescription.value.trim()
+  if (changed && words < MIN_WORDS.job) {
+    ui.error(`Role description: please write at least ${MIN_WORDS.job} words (${words} written).`)
+    return
+  }
   savingJob.value = true
   try {
     const payload = { ...job, display_order: Number(job.display_order) || 0 }
@@ -142,7 +154,7 @@ onMounted(() => {
           </label>
           <label class="field"><span class="label">Display order</span><input v-model="job.display_order" class="input" type="number" min="0" /></label>
         </div>
-        <label class="field"><span class="label">Role description <span class="req">*</span></span><textarea v-model="job.description" class="textarea" rows="4" required></textarea></label>
+        <label class="field"><span class="label">Role description <span class="req">*</span> <span class="tiny muted">(minimum {{ MIN_WORDS.job }} words)</span></span><textarea v-model="job.description" class="textarea" rows="4" required></textarea><WordCounter :text="job.description" :min="MIN_WORDS.job" /></label>
         <label class="field"><span class="label">Eligibility / experience</span><textarea v-model="job.eligibility" class="textarea" rows="3"></textarea></label>
         <div class="row">
           <button class="btn btn-primary" type="submit" :disabled="savingJob">{{ savingJob ? 'Saving…' : 'Save vacancy' }}</button>

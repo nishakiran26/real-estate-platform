@@ -22,7 +22,7 @@ func rentalPayload(cityID, localityID uint, name string, rent float64) map[strin
 		"locality_id":         localityID,
 		"address":             "Datta Mandir Road, Wakad",
 		"pincode":             "411057",
-		"description":         "A bright 2 BHK with covered parking, close to the Hinjawadi bridge.",
+		"description":         "A bright 2 BHK close to the Hinjawadi bridge. A bright and airy home in a well kept society with covered parking, lift, power backup and round the clock security. Schools, hospitals, shops and the main road are within a short walk of the gate.",
 		"configurations": []map[string]any{
 			{"name": "2 BHK", "carpet_area": 850, "bedrooms": 2, "bathrooms": 2, "balconies": 1},
 		},

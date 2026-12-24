@@ -3,6 +3,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { clientApi } from '@/services/api'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import WordCounter from '@/components/common/WordCounter.vue'
+import { MIN_WORDS } from '@/utils/words'
 
 const ui = useUiStore()
 
@@ -120,6 +122,7 @@ async function uploadLogo(event) {
           rows="5"
           placeholder="Years in business, completed projects, what you are known for."
         ></textarea>
+        <WordCounter :text="form.company_description" :min="MIN_WORDS.company" recommended />
       </label>
 
       <div class="form-grid">

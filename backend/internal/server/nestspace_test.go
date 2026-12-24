@@ -61,7 +61,7 @@ func TestOnlyAnAdminCanCreateAProject(t *testing.T) {
 		map[string]any{
 			"name": "Skyline Heights", "is_project": true, "property_type": "APARTMENT",
 			"construction_status": "UNDER_CONSTRUCTION", "city_id": cityID, "locality_id": localityID,
-			"address": "Baner Road", "description": "A new launch.",
+			"address": "Baner Road", "description": "A new launch. A bright and airy home in a well kept society with covered parking, lift, power backup and round the clock security. Schools, hospitals, shops and the main road are within a short walk of the gate.",
 			"configurations": []map[string]any{{"name": "2 BHK", "bedrooms": 2, "price": 8000000}},
 			"rera":           map[string]any{"registration_number": "P52100000777", "authority": "MahaRERA"},
 		})

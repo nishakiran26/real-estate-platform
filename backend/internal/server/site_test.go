@@ -186,7 +186,7 @@ func TestCareerApplicationsReachTheAdmin(t *testing.T) {
 		t.Fatalf("a fresh site lists %d vacancies; none may be invented", len(jobs.List))
 	}
 	job := env.do(t, http.MethodPost, "/api/v1/admin/jobs", admin, map[string]any{
-		"title": "Sales Executive", "description": "Meet buyers at site visits.", "location": "Pune",
+		"title": "Sales Executive", "description": "Meet buyers at site visits, explain the projects and their pricing, follow up on every enquiry the same day and keep the CRM up to date for the sales manager.", "location": "Pune",
 	})
 	if job.Status != http.StatusCreated {
 		t.Fatalf("create job: status %d (%s)", job.Status, job.Message)
