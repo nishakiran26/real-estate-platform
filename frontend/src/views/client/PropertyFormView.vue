@@ -10,6 +10,7 @@ import { formatDate, formatPrice, humanise } from '@/utils/format'
 import { CONFIGURATION_OPTIONS } from '@/utils/site'
 import { MIN_WORDS, wordCount } from '@/utils/words'
 import WordCounter from '@/components/common/WordCounter.vue'
+import ChangesTable from '@/components/property/ChangesTable.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -412,6 +413,7 @@ function buildPayload() {
 }
 
 async function save({ silent = false, nextStep = '', redirect = true } = {}) {
+  if (isEdit.value && !(await confirmLiveEdit())) return null
   saving.value = true
   error.value = ''
   const creating = !isEdit.value
@@ -425,7 +427,9 @@ async function save({ silent = false, nextStep = '', redirect = true } = {}) {
     property.value = res.data
     // Photos chosen before the first save are attached now.
     const uploaded = await uploadPending(res.data.id)
-    if (!silent) ui.success(creating ? 'Draft saved' : 'Changes saved')
+    if (!silent) {
+      ui.success(creating ? 'Draft saved' : res.data?.pending_revision ? 'Changes saved and sent for approval' : 'Changes saved')
+    }
 
     if (creating && redirect) {
       router.replace({ name: 'client-property-edit', params: { id: res.data.id }, query: nextStep ? { step: nextStep } : {} })
@@ -445,6 +449,50 @@ const AWAITING = ['SUBMITTED', 'UNDER_REVIEW']
 const isSubmitted = computed(() => AWAITING.includes(property.value?.property_status))
 const isPublished = computed(() => property.value?.property_status === 'PUBLISHED')
 const submitting = ref(false)
+
+// A live listing's changes wait for approval; the website keeps the approved
+// version meanwhile. The owner is told once, before their first change.
+const pendingRevision = computed(() => property.value?.pending_revision || null)
+const editsNeedApproval = computed(() => ['PUBLISHED', 'APPROVED'].includes(property.value?.property_status) && !auth.isAdmin)
+const liveEditAcknowledged = ref(false)
+async function confirmLiveEdit() {
+  if (!editsNeedApproval.value || pendingRevision.value || liveEditAcknowledged.value) return true
+  const ok = await ui.confirm({
+    title: 'This listing is live on the website',
+    message:
+      'Your changes will be checked by our team before they appear on the website. Until they are approved, buyers keep seeing the current version.\n\nYou can keep editing: everything you save is reviewed together.',
+    confirmLabel: 'Save for review',
+  })
+  if (ok) liveEditAcknowledged.value = true
+  return ok
+}
+
+async function refreshListing() {
+  if (!propertyId.value) return
+  try {
+    property.value = (await clientApi.property(propertyId.value)).data
+  } catch {
+    // The banner catches up on the next save.
+  }
+}
+
+async function withdrawChanges() {
+  const ok = await ui.confirm({
+    title: 'Discard your pending changes?',
+    message: 'The listing goes back to what the website shows now, and photos you added since are removed.',
+    confirmLabel: 'Discard changes',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await clientApi.withdrawRevision(propertyId.value)
+    showProblems([])
+    await loadListing()
+    ui.success('Your pending changes were discarded')
+  } catch (err) {
+    ui.error(err.message)
+  }
+}
 
 async function submitForReview() {
   if (submitting.value || isSubmitted.value || isPublished.value) return
@@ -507,11 +555,20 @@ async function submitForReview() {
 async function uploadMedia(event, mediaType) {
   const file = event.target.files?.[0]
   if (!file || !propertyId.value) return
+  if (!(await confirmLiveEdit())) {
+    event.target.value = ''
+    return
+  }
   uploading.value = true
   try {
     await clientApi.uploadMedia(propertyId.value, file, mediaType)
     await loadMedia()
-    ui.success('Image uploaded')
+    if (editsNeedApproval.value) {
+      await refreshListing()
+      ui.success('Photo added. It appears on the website once our team approves your changes.')
+    } else {
+      ui.success('Image uploaded')
+    }
   } catch (err) {
     ui.error(err.message)
   } finally {
@@ -578,6 +635,11 @@ onMounted(async () => {
     return
   }
 
+  await loadListing()
+})
+
+/** Loads the listing into the form (again after pending changes are discarded). */
+async function loadListing() {
   loading.value = true
   try {
     const res = await clientApi.property(propertyId.value)
@@ -635,7 +697,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}
 </script>
 
 <template>
@@ -663,6 +725,25 @@ onMounted(async () => {
     <div v-if="property?.rejection_reason" class="alert alert-error mb-2">
       <strong>Rejected:</strong> {{ property.rejection_reason }}
       <div class="tiny mt-1">Correct the details above and submit again.</div>
+    </div>
+
+    <div v-if="pendingRevision" class="alert alert-warning mb-2 pending-box" role="status">
+      <div class="pending-head">
+        <div>
+          <strong>Your changes are waiting for approval.</strong>
+          The website keeps showing the approved version until our team approves them.
+          You can keep editing: everything you save is reviewed together.
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" @click="withdrawChanges">Discard my changes</button>
+      </div>
+      <details class="mt-1">
+        <summary>See what you changed ({{ pendingRevision.changes.length }})</summary>
+        <ChangesTable class="mt-1" :changes="pendingRevision.changes" to-label="Your change" />
+      </details>
+    </div>
+    <div v-else-if="editsNeedApproval" class="alert alert-info mb-2" role="status">
+      This listing is live. Changes you save are checked by our team before they appear on the website;
+      buyers keep seeing the current version until then.
     </div>
 
     <div v-if="error && !problems.length" class="alert alert-error mb-2" role="alert">
@@ -693,7 +774,11 @@ onMounted(async () => {
         {{ i + 1 }}. {{ item.label }}
       </button>
     </nav>
-    <p class="tiny muted step-hint">
+    <p v-if="editsNeedApproval" class="tiny muted step-hint">
+      Change any step and press <strong>Save &amp; continue</strong>. Your changes are kept for review; the website
+      is not changed until they are approved.
+    </p>
+    <p v-else class="tiny muted step-hint">
       Fill in each step and press <strong>Save &amp; continue</strong>. Your work is saved as a draft at every step;
       nothing is visible to others until you submit it on the last step.
     </p>
@@ -1245,6 +1330,7 @@ onMounted(async () => {
             <figcaption>
               <span class="tiny">{{ humanise(item.media_type) }}</span>
               <span v-if="item.is_cover_image" class="badge badge-featured">Cover</span>
+              <span v-if="item.pending_review" class="badge badge-warning" title="Shown on the website once your changes are approved">Waiting for approval</span>
             </figcaption>
             <div class="media-actions">
               <button v-if="!item.is_cover_image" class="btn btn-ghost btn-sm" @click="setCover(item)">
@@ -1342,7 +1428,7 @@ onMounted(async () => {
           :disabled="saving || uploading || submitting || isSubmitted || isPublished"
           @click="submitForReview"
         >
-          <template v-if="isPublished">✓ Published</template>
+          <template v-if="isPublished">{{ pendingRevision ? '✓ Changes sent for review' : '✓ Published' }}</template>
           <template v-else-if="isSubmitted">✓ Submitted for review</template>
           <template v-else-if="submitting">{{ auth.isAdmin ? 'Publishing…' : 'Saving and submitting…' }}</template>
           <template v-else>{{ auth.isAdmin ? 'Publish' : 'Submit for review' }}</template>
@@ -1387,6 +1473,9 @@ onMounted(async () => {
 .step.problem::after { content: ' !'; }
 .step-hint { margin: -8px 0 14px; }
 .submitted-note { text-align: right; }
+.pending-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.pending-box summary { cursor: pointer; font-weight: 600; }
+.pending-box :deep(.changes) { background: var(--white); border-radius: var(--radius-sm); }
 .step-actions { display: flex; align-items: center; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--ink-100); }
 .problems ul { margin: 6px 0 0; padding-left: 18px; }
 .problems li { margin: 2px 0; }

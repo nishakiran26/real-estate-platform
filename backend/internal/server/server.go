@@ -77,6 +77,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	geoService := services.NewGeoService(geoRepo, redis)
 	cmsService := services.NewCMSService(cmsRepo, geoRepo, propertyService, redis)
 	mediaService := services.NewMediaService(mediaRepo, propertyRepo, store, propertyService)
+	propertyService.SetReviewSupport(repositories.NewRevisionRepository(db), userRepo, store)
 	alertService := services.NewAlertService(alertRepo, accountRepo, geoRepo, notifier)
 	adminService := services.NewAdminService(propertyRepo, userRepo, accountRepo, engagementRepo,
 		notifier, propertyService, alertService)

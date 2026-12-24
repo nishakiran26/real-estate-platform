@@ -191,6 +191,23 @@ func (h *ClientHandler) SubmitProperty(c echo.Context) error {
 	return ok(c, "Property submitted for review", property)
 }
 
+// WithdrawRevision discards the caller's changes that wait for approval.
+func (h *ClientHandler) WithdrawRevision(c echo.Context) error {
+	clientID, err := callerClientID(c)
+	if err != nil {
+		return fail(c, err)
+	}
+	id, err := uintParam(c, "id")
+	if err != nil {
+		return fail(c, err)
+	}
+	property, err := h.props.WithdrawRevision(c.Request().Context(), id, clientID, middleware.UserID(c))
+	if err != nil {
+		return fail(c, err)
+	}
+	return ok(c, "Your pending changes were discarded", property)
+}
+
 // StatusHistory returns the approval audit trail of a listing.
 func (h *ClientHandler) StatusHistory(c echo.Context) error {
 	clientID, err := callerClientID(c)

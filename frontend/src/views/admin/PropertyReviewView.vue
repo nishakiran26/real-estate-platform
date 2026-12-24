@@ -8,6 +8,7 @@ import {
   formatArea, formatDate, formatDateTime, formatNumber, formatPriceRange, humanise,
 } from '@/utils/format'
 import ImageGallery from '@/components/property/ImageGallery.vue'
+import ChangesTable from '@/components/property/ChangesTable.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +31,51 @@ const reraNote = ref('')
 const awaitingDecision = computed(() => ['SUBMITTED', 'UNDER_REVIEW'].includes(property.value?.property_status))
 const isApproved = computed(() => property.value?.property_status === 'APPROVED')
 const isPublished = computed(() => property.value?.property_status === 'PUBLISHED')
+
+// Changes the owner made to this live listing, kept aside until approved.
+const revision = computed(() => property.value?.pending_revision || null)
+const livePhotos = computed(() => (property.value?.media || []).filter((m) => !m.pending_review))
+const newPhotos = computed(() => (property.value?.media || []).filter((m) => m.pending_review))
+const revisionRejectOpen = ref(false)
+const revisionReason = ref('')
+
+async function approveRevision() {
+  const confirmed = await ui.confirm({
+    title: 'Approve these changes?',
+    message: `They replace what the website shows for ${property.value.name} straight away.`,
+    confirmLabel: 'Approve changes',
+  })
+  if (!confirmed) return
+  working.value = true
+  try {
+    await adminApi.approveRevision(route.params.id)
+    ui.success('Changes approved and live. The owner has been told.')
+    await load()
+  } catch (err) {
+    ui.error(err.message)
+  } finally {
+    working.value = false
+  }
+}
+
+async function rejectRevision() {
+  if (revisionReason.value.trim().length < 5) {
+    ui.error('Tell the owner why, so they can correct it')
+    return
+  }
+  working.value = true
+  try {
+    await adminApi.rejectRevision(route.params.id, { reason: revisionReason.value.trim() })
+    ui.success('Changes not approved. The owner has been told why.')
+    revisionRejectOpen.value = false
+    revisionReason.value = ''
+    await load()
+  } catch (err) {
+    ui.error(err.message)
+  } finally {
+    working.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -185,7 +231,42 @@ onMounted(load)
 
       <div class="review-layout">
         <div class="stack">
-          <ImageGallery :media="property.media" :alt="property.name" />
+          <section v-if="revision" class="panel revision-panel">
+            <div class="panel-head">
+              <h3>Changes waiting for approval</h3>
+              <span class="tiny muted">Sent {{ formatDateTime(revision.submitted_at) }} · last saved {{ formatDateTime(revision.updated_at) }}</span>
+            </div>
+            <p class="small mt-0">
+              The owner changed this live listing. The website keeps showing the approved version
+              (below) until you approve these changes.
+            </p>
+            <ChangesTable :changes="revision.changes" />
+            <div v-if="newPhotos.length" class="new-photos mt-2">
+              <span class="tiny muted">New photos</span>
+              <div class="thumbs">
+                <a v-for="m in newPhotos" :key="m.id" :href="m.file_url" target="_blank" rel="noopener">
+                  <img :src="m.file_url" :alt="humanise(m.media_type)" loading="lazy" />
+                  <span class="tiny">{{ humanise(m.media_type) }}</span>
+                </a>
+              </div>
+            </div>
+            <div class="row-wrap mt-2">
+              <button class="btn btn-primary" :disabled="working" @click="approveRevision">Approve changes</button>
+              <button class="btn btn-outline danger" :disabled="working" @click="revisionRejectOpen = !revisionRejectOpen">
+                Reject changes
+              </button>
+            </div>
+            <div v-if="revisionRejectOpen" class="mt-2">
+              <label class="field">
+                <span class="label">Why are the changes not approved? <span class="req">*</span></span>
+                <textarea v-model="revisionReason" class="textarea" rows="3" placeholder="e.g. The new price does not match the configuration."></textarea>
+              </label>
+              <button class="btn btn-danger btn-sm" :disabled="working" @click="rejectRevision">Send to the owner</button>
+              <p class="tiny muted mb-0">The listing stays live as it is; photos added with these changes are removed.</p>
+            </div>
+          </section>
+
+          <ImageGallery :media="livePhotos" :alt="property.name" />
 
           <section class="panel">
             <div class="panel-head"><h3>Project details</h3></div>
@@ -429,6 +510,11 @@ onMounted(load)
 </template>
 
 <style scoped>
+.revision-panel { border: 1px solid var(--warning-600); background: var(--warning-100); }
+.revision-panel :deep(.changes) { background: var(--white); border-radius: var(--radius-sm); }
+.thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.thumbs a { display: flex; flex-direction: column; gap: 3px; width: 120px; color: inherit; }
+.thumbs img { width: 120px; height: 84px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--ink-200); }
 .review-layout { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
 .side { position: sticky; top: 78px; }
 

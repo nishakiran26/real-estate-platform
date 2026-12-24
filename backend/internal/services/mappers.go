@@ -9,6 +9,21 @@ import (
 )
 
 // formatDate renders a nullable timestamp as an ISO date, or an empty string.
+// coverOf picks the cover photo, skipping photos still waiting for approval.
+func coverOf(media []dto.MediaResponse) string {
+	for _, m := range media {
+		if m.IsCoverImage && !m.PendingReview {
+			return m.FileURL
+		}
+	}
+	for _, m := range media {
+		if !m.PendingReview {
+			return m.FileURL
+		}
+	}
+	return ""
+}
+
 func formatDate(t *time.Time) string {
 	if t == nil || t.IsZero() {
 		return ""
@@ -87,15 +102,10 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 		resp.Media = append(resp.Media, dto.MediaResponse{
 			ID: m.ID, MediaType: string(m.MediaType), FileURL: m.FileURL,
 			ThumbnailURL: m.ThumbnailURL, DisplayOrder: m.DisplayOrder,
-			IsCoverImage: m.IsCoverImage,
+			IsCoverImage: m.IsCoverImage, PendingReview: m.PendingReview,
 		})
-		if m.IsCoverImage && resp.CoverImage == "" {
-			resp.CoverImage = m.FileURL
-		}
 	}
-	if resp.CoverImage == "" && len(resp.Media) > 0 {
-		resp.CoverImage = resp.Media[0].FileURL
-	}
+	resp.CoverImage = coverOf(resp.Media)
 	for _, d := range p.Documents {
 		resp.Documents = append(resp.Documents, dto.DocumentResponse{
 			ID: d.ID, DocType: string(d.DocType), Name: d.Name,
@@ -166,14 +176,20 @@ func ToPropertyCard(p *models.Property) dto.PropertyCard {
 		card.RERANumber = p.RERADetails.RegistrationNumber
 		card.RERAStatus = string(p.RERADetails.VerificationStatus)
 	}
+	// A photo still waiting for approval is never a listing's face.
 	for _, m := range p.Media {
-		if m.IsCoverImage {
+		if m.IsCoverImage && !m.PendingReview {
 			card.CoverImage = m.FileURL
 			break
 		}
 	}
-	if card.CoverImage == "" && len(p.Media) > 0 {
-		card.CoverImage = p.Media[0].FileURL
+	for _, m := range p.Media {
+		if card.CoverImage != "" {
+			break
+		}
+		if !m.PendingReview {
+			card.CoverImage = m.FileURL
+		}
 	}
 	// Summarise the available unit types, e.g. "2, 3 BHK".
 	seen := map[int]bool{}

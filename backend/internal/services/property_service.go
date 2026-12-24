@@ -14,6 +14,7 @@ import (
 	"github.com/rera/property-platform/backend/internal/dto"
 	"github.com/rera/property-platform/backend/internal/models"
 	"github.com/rera/property-platform/backend/internal/repositories"
+	"github.com/rera/property-platform/backend/internal/storage"
 	"github.com/rera/property-platform/backend/pkg/logger"
 	"github.com/rera/property-platform/backend/pkg/utils"
 )
@@ -30,6 +31,11 @@ type PropertyService struct {
 	engage   repositories.EngagementRepository
 	cache    *cache.Client
 	cfg      *config.Config
+
+	// Changes to live listings that wait for approval (SetReviewSupport).
+	revisions repositories.RevisionRepository
+	users     repositories.UserRepository
+	store     storage.Storage
 }
 
 func NewPropertyService(
@@ -153,6 +159,16 @@ func (s *PropertyService) GetPublicByID(ctx context.Context, id uint, viewerID *
 // which is released only after the email code is verified, and the
 // administrator's RERA review note.
 func publicView(resp dto.PropertyResponse) dto.PropertyResponse {
+	// Photos added to a live listing appear once its changes are approved.
+	live := resp.Media[:0:0]
+	for _, m := range resp.Media {
+		if !m.PendingReview {
+			live = append(live, m)
+		}
+	}
+	resp.Media = live
+	resp.CoverImage = coverOf(live)
+	resp.PendingRevision = nil
 	for i := range resp.Documents {
 		if resp.Documents[i].DocType == string(models.DocBrochure) {
 			resp.Documents[i].FileURL = ""
@@ -211,7 +227,7 @@ func (s *PropertyService) Compare(ctx context.Context, ids []uint) ([]dto.Proper
 		if !props[i].IsPublic() {
 			continue
 		}
-		out = append(out, ToPropertyResponse(&props[i]))
+		out = append(out, publicView(ToPropertyResponse(&props[i])))
 	}
 	if len(out) == 0 {
 		return nil, NotFound("None of the selected properties are available")
@@ -283,6 +299,23 @@ func (s *PropertyService) LatestRentals(ctx context.Context, limit int) ([]dto.P
 
 // ListForClient returns a builder's own listings in any workflow state.
 func (s *PropertyService) ListForClient(ctx context.Context, clientID uint, q dto.AdminPropertyListQuery) ([]dto.PropertyCard, *dto.Meta, error) {
+	cards, meta, err := s.listForClient(ctx, clientID, q)
+	if err != nil || s.revisions == nil || len(cards) == 0 {
+		return cards, meta, err
+	}
+	ids := make([]uint, 0, len(cards))
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+	}
+	if pending, perr := s.revisions.PendingFor(ctx, ids); perr == nil {
+		for i := range cards {
+			cards[i].HasPendingChanges = pending[cards[i].ID] != nil
+		}
+	}
+	return cards, meta, nil
+}
+
+func (s *PropertyService) listForClient(ctx context.Context, clientID uint, q dto.AdminPropertyListQuery) ([]dto.PropertyCard, *dto.Meta, error) {
 	page, perPage := normalizePage(q.Page, q.PerPage)
 	filter := repositories.PropertyFilter{
 		ClientID: clientID,
@@ -308,8 +341,19 @@ func (s *PropertyService) ListForClient(ctx context.Context, clientID uint, q dt
 // GetForClient loads one of the caller's own listings, in any state. An
 // administrator (clientID 0) can load any listing. "Not yours" and "does not
 // exist" give the same answer.
+// A live listing with changes waiting for approval comes back with those
+// changes applied, and the list of them, so the owner keeps editing what they
+// last saved.
 func (s *PropertyService) GetForClient(ctx context.Context, id, clientID uint) (*dto.PropertyResponse, error) {
-	return s.reload(ctx, id, clientID)
+	p, err := s.loadOwned(ctx, id, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if preview, ok := s.previewForOwner(ctx, p); ok {
+		return preview, nil
+	}
+	resp := ToPropertyResponse(p)
+	return &resp, nil
 }
 
 // Create adds a listing in DRAFT state for an owner, broker or builder account.
@@ -470,6 +514,43 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 	if err != nil {
 		return nil, err
 	}
+	// Changes to a live listing wait for approval while the approved version
+	// stays on the website; the reviewer may edit it directly.
+	if !isAdmin && s.revisions != nil && isLive(p.PropertyStatus) {
+		return s.proposeChanges(ctx, p, clientID, userID, req)
+	}
+	var (
+		before map[string]string
+		names  map[uint]string
+	)
+	awaiting := !isAdmin && s.revisions != nil &&
+		(p.PropertyStatus == models.PropertyStatusSubmitted || p.PropertyStatus == models.PropertyStatusUnderReview)
+	if awaiting {
+		names = s.amenityNames(ctx)
+		before = snapshot(p, nil, names)
+	}
+	w, err := s.applyUpdate(ctx, p, req, isAdmin)
+	if err != nil {
+		return nil, err
+	}
+	// Without the review queue for live changes (not wired), a published
+	// listing that changes returns to the review queue instead.
+	if !isAdmin && s.revisions == nil && isLive(p.PropertyStatus) {
+		p.PropertyStatus = models.PropertyStatusSubmitted
+	}
+	if err := s.props.Update(ctx, w); err != nil {
+		return nil, Internal("update property", err)
+	}
+	s.invalidateSearchCache(ctx)
+	if awaiting {
+		s.noteEditInReview(ctx, p, userID, diffSnapshots(before, snapshot(p, &w, names)))
+	}
+	return s.reload(ctx, p.ID, clientID)
+}
+
+// applyUpdate writes the edit request onto p in memory and returns what to
+// save. Nothing is stored, so it also previews pending changes.
+func (s *PropertyService) applyUpdate(ctx context.Context, p *models.Property, req dto.UpdatePropertyRequest, isAdmin bool) (repositories.PropertyWrite, error) {
 	if req.IsProject != nil && isAdmin {
 		p.IsProject = *req.IsProject && p.Purpose == models.PurposeBuy
 	}
@@ -498,7 +579,7 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		}
 		tags, err := constructionTags(primary, extra, override)
 		if err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
 		p.ConstructionTags, p.ConstructionTagsOverride = tags, override
 	}
@@ -524,10 +605,10 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		}
 		city, locality, err := s.resolveLocation(ctx, cityID, localityID)
 		if err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
 		if !isAdmin && !city.IsLive && city.ID != p.CityID {
-			return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
+			return repositories.PropertyWrite{}, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 		}
 		moved := locality.ID != p.LocalityID
 		p.CityID, p.LocalityID = city.ID, locality.ID
@@ -555,7 +636,7 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 	if req.PossessionDate != nil {
 		d, err := parseDate(*req.PossessionDate)
 		if err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
 		p.PossessionDate = d
 	}
@@ -566,51 +647,41 @@ func (s *PropertyService) Update(ctx context.Context, id, clientID, userID uint,
 		p.MetaDescription = *req.MetaDescription
 	}
 
-	// A published listing that changes returns to the review queue, unless the
-	// reviewer is the one changing it.
-	if !isAdmin && (p.PropertyStatus == models.PropertyStatusApproved || p.PropertyStatus == models.PropertyStatusPublished) {
-		p.PropertyStatus = models.PropertyStatusSubmitted
-	}
-
 	var configs []models.PropertyConfiguration
 	if req.Configurations != nil {
 		if len(req.Configurations) == 0 {
-			return nil, Invalid("A property must keep at least one unit configuration")
+			return repositories.PropertyWrite{}, Invalid("A property must keep at least one unit configuration")
 		}
 		if err := validatePurposePayload(p.Purpose, req.Configurations, req.Rental); err != nil {
-			return nil, err
+			return repositories.PropertyWrite{}, err
 		}
 		if !p.IsProject {
 			// Names already on the listing stay valid, so an older listing can
 			// still be edited.
 			if err := checkConfigurationNames(req.Configurations, p.Configurations); err != nil {
-				return nil, err
+				return repositories.PropertyWrite{}, err
 			}
 		}
 		configs = toConfigModels(req.Configurations)
 	}
 	rera, err := toRERAModel(req.RERA)
 	if err != nil {
-		return nil, err
+		return repositories.PropertyWrite{}, err
 	}
 	rental, err := toRentalModel(req.Rental)
 	if err != nil {
-		return nil, err
+		return repositories.PropertyWrite{}, err
 	}
 	// Rental terms only mean something on a rental listing; silently writing
 	// them onto a sale listing would put it in an inconsistent state.
 	if rental != nil && p.Purpose != models.PurposeRent {
-		return nil, Invalid("Rental terms can only be set on a listing offered for rent")
+		return repositories.PropertyWrite{}, Invalid("Rental terms can only be set on a listing offered for rent")
 	}
 
-	if err := s.props.Update(ctx, repositories.PropertyWrite{
+	return repositories.PropertyWrite{
 		Property: p, Configurations: configs, AmenityIDs: req.AmenityIDs,
 		RERA: rera, Rental: rental,
-	}); err != nil {
-		return nil, Internal("update property", err)
-	}
-	s.invalidateSearchCache(ctx)
-	return s.reload(ctx, p.ID, clientID)
+	}, nil
 }
 
 // Delete removes a listing the caller owns; an administrator (clientID 0) may

@@ -195,6 +195,7 @@ func registerClient(v1 *echo.Group, h Handlers, d Deps) {
 	g.PUT("/properties/:id", h.Client.UpdateProperty)
 	g.DELETE("/properties/:id", h.Client.DeleteProperty)
 	g.POST("/properties/:id/submit", h.Client.SubmitProperty)
+	g.DELETE("/properties/:id/revision", h.Client.WithdrawRevision)
 	g.GET("/properties/:id/status-history", h.Client.StatusHistory)
 	g.GET("/properties/:id/analytics", h.Client.PropertyAnalytics)
 
@@ -237,6 +238,9 @@ func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
 	g.PUT("/properties/:id/review", h.Admin.StartReview)
 	g.PUT("/properties/:id/approve", h.Admin.ApproveProperty)
 	g.PUT("/properties/:id/reject", h.Admin.RejectProperty)
+	g.GET("/property-revisions", h.Admin.ListPendingRevisions)
+	g.PUT("/properties/:id/revision/approve", h.Admin.ApproveRevision)
+	g.PUT("/properties/:id/revision/reject", h.Admin.RejectRevision)
 	g.PUT("/properties/:id/rera", h.Admin.VerifyRERA)
 	g.PUT("/properties/:id/featured", h.Admin.SetFeatured)
 

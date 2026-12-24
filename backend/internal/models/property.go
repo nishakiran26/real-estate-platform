@@ -179,6 +179,9 @@ type PropertyMedia struct {
 	ThumbnailURL string    `gorm:"size:512" json:"thumbnail_url"`
 	DisplayOrder int       `gorm:"default:0" json:"display_order"`
 	IsCoverImage bool      `gorm:"default:false" json:"is_cover_image"`
+	// PendingReview marks a photo added to a live listing: the public does not
+	// see it until the administrator approves the listing's changes.
+	PendingReview bool `gorm:"default:false;index" json:"pending_review"`
 }
 
 type PropertyDocument struct {

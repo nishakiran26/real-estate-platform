@@ -145,19 +145,23 @@ type PropertyResponse struct {
 	PostedByType       string        `json:"posted_by_type"`
 	// ListingExpiryDate is set on rentals only. An owner cannot renew a listing
 	// they cannot see the expiry of, so it belongs in the detail payload.
-	ListingExpiryDate *string           `json:"listing_expiry_date,omitempty"`
-	RentalDetails     *RentalResponse   `json:"rental_details,omitempty"`
-	Amenities         []AmenityResponse `json:"amenities"`
-	RejectionReason   string            `json:"rejection_reason,omitempty"`
-	MetaTitle         string            `json:"meta_title,omitempty"`
-	MetaDescription   string            `json:"meta_description,omitempty"`
-	CreatedAt         string            `json:"created_at"`
-	UpdatedAt         string            `json:"updated_at"`
+	ListingExpiryDate *string         `json:"listing_expiry_date,omitempty"`
+	RentalDetails     *RentalResponse `json:"rental_details,omitempty"`
+	// PendingRevision: changes to this live listing waiting for approval.
+	// The owner's copy shows the changes; the public copy never carries it.
+	PendingRevision *RevisionResponse `json:"pending_revision,omitempty"`
+	Amenities       []AmenityResponse `json:"amenities"`
+	RejectionReason string            `json:"rejection_reason,omitempty"`
+	MetaTitle       string            `json:"meta_title,omitempty"`
+	MetaDescription string            `json:"meta_description,omitempty"`
+	CreatedAt       string            `json:"created_at"`
+	UpdatedAt       string            `json:"updated_at"`
 }
 
 // PropertyCard is the compact listing payload.
 type PropertyCard struct {
 	ID                 uint            `json:"id"`
+	HasPendingChanges  bool            `json:"has_pending_changes,omitempty"`
 	IsProject          bool            `json:"is_project"`
 	PostedByType       string          `json:"posted_by_type,omitempty"`
 	Name               string          `json:"name"`
@@ -228,6 +232,9 @@ type MediaResponse struct {
 	ThumbnailURL string `json:"thumbnail_url"`
 	DisplayOrder int    `json:"display_order"`
 	IsCoverImage bool   `json:"is_cover_image"`
+	// PendingReview: added to a live listing, not shown publicly until the
+	// listing's changes are approved.
+	PendingReview bool `json:"pending_review,omitempty"`
 }
 
 type DocumentResponse struct {

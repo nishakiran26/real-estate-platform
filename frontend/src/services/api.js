@@ -125,6 +125,7 @@ export const clientApi = {
   updateProperty: (id, payload) => http.put(`/client/properties/${id}`, payload),
   deleteProperty: (id) => http.delete(`/client/properties/${id}`),
   submitProperty: (id) => http.post(`/client/properties/${id}/submit`),
+  withdrawRevision: (id) => http.delete(`/client/properties/${id}/revision`),
   statusHistory: (id) => http.get(`/client/properties/${id}/status-history`),
   propertyAnalytics: (id) => http.get(`/client/properties/${id}/analytics`),
 
@@ -167,6 +168,10 @@ export const adminApi = {
   startReview: (id) => http.put(`/admin/properties/${id}/review`),
   approveProperty: (id, payload) => http.put(`/admin/properties/${id}/approve`, payload),
   rejectProperty: (id, payload) => http.put(`/admin/properties/${id}/reject`, payload),
+  // Changes owners made to live listings, waiting for approval.
+  pendingRevisions: (params) => http.get('/admin/property-revisions', { params }),
+  approveRevision: (id) => http.put(`/admin/properties/${id}/revision/approve`),
+  rejectRevision: (id, payload) => http.put(`/admin/properties/${id}/revision/reject`, payload),
   verifyRera: (id, payload) => http.put(`/admin/properties/${id}/rera`, payload),
   setFeatured: (id, featured) =>
     http.put(`/admin/properties/${id}/featured`, null, { params: { featured } }),

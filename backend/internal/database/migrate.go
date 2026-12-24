@@ -31,6 +31,7 @@ func AllModels() []any {
 		&models.RERADetails{},
 		&models.RentalDetails{},
 		&models.PropertyStatusHistory{},
+		&models.PropertyRevision{},
 		&models.PropertyVisit{},
 		&models.PropertyReport{},
 		&models.RentalAlert{},
