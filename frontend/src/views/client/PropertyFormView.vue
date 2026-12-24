@@ -411,7 +411,7 @@ function buildPayload() {
   }
 }
 
-async function save({ silent = false, nextStep = '' } = {}) {
+async function save({ silent = false, nextStep = '', redirect = true } = {}) {
   saving.value = true
   error.value = ''
   const creating = !isEdit.value
@@ -427,7 +427,7 @@ async function save({ silent = false, nextStep = '' } = {}) {
     const uploaded = await uploadPending(res.data.id)
     if (!silent) ui.success(creating ? 'Draft saved' : 'Changes saved')
 
-    if (creating) {
+    if (creating && redirect) {
       router.replace({ name: 'client-property-edit', params: { id: res.data.id }, query: nextStep ? { step: nextStep } : {} })
     }
     if (!uploaded) return null
@@ -440,7 +440,14 @@ async function save({ silent = false, nextStep = '' } = {}) {
   }
 }
 
+// Waiting for review (or already live): the submit button shows that, disabled.
+const AWAITING = ['SUBMITTED', 'UNDER_REVIEW']
+const isSubmitted = computed(() => AWAITING.includes(property.value?.property_status))
+const isPublished = computed(() => property.value?.property_status === 'PUBLISHED')
+const submitting = ref(false)
+
 async function submitForReview() {
+  if (submitting.value || isSubmitted.value || isPublished.value) return
   // Every step is checked before anything is sent, and everything missing is
   // listed at once with a link to its step.
   const found = steps.value.flatMap((s) => checkStep(s.key))
@@ -468,15 +475,32 @@ async function submitForReview() {
   )
   if (!confirmed) return
 
-  const saved = await save({ silent: true })
-  if (!saved) return
-
+  // Whatever is on the form is saved first, so pressing Submit without
+  // "Save as draft" loses nothing. A new listing stays on this page until the
+  // submission has gone through too.
+  submitting.value = true
+  const creating = !isEdit.value
   try {
-    await clientApi.submitProperty(saved.id)
-    ui.success(auth.isAdmin ? 'Published' : 'Submitted for review')
-    router.push(listRoute.value)
-  } catch (err) {
-    reportFailure(err)
+    const saved = await save({ silent: true, redirect: false })
+    if (!saved) {
+      if (creating && property.value?.id) {
+        router.replace({ name: 'client-property-edit', params: { id: property.value.id }, query: { step: 'review' } })
+      }
+      return
+    }
+    try {
+      const res = await clientApi.submitProperty(saved.id)
+      property.value = res.data || { ...saved, property_status: auth.isAdmin ? 'PUBLISHED' : 'SUBMITTED' }
+      showProblems([])
+      ui.success(auth.isAdmin ? 'Published' : 'Saved and submitted for review')
+    } catch (err) {
+      reportFailure(err)
+    }
+    if (creating) {
+      router.replace({ name: 'client-property-edit', params: { id: saved.id }, query: { step: 'review' } })
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -1303,19 +1327,31 @@ onMounted(async () => {
       <div class="step-actions">
         <button class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
         <span class="grow"></span>
-        <button class="btn btn-outline" type="button" :disabled="saving || uploading" @click="save()">
-          {{ saving ? 'Saving…' : 'Save as draft' }}
+        <button
+          v-if="!isSubmitted"
+          class="btn btn-outline"
+          type="button"
+          :disabled="saving || uploading || submitting"
+          @click="save()"
+        >
+          {{ saving && !submitting ? 'Saving…' : isPublished ? 'Save changes' : 'Save as draft' }}
         </button>
         <button
-          v-if="!['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
           class="btn btn-primary"
           type="button"
-          :disabled="saving || uploading"
+          :disabled="saving || uploading || submitting || isSubmitted || isPublished"
           @click="submitForReview"
         >
-          {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
+          <template v-if="isPublished">✓ Published</template>
+          <template v-else-if="isSubmitted">✓ Submitted for review</template>
+          <template v-else-if="submitting">{{ auth.isAdmin ? 'Publishing…' : 'Saving and submitting…' }}</template>
+          <template v-else>{{ auth.isAdmin ? 'Publish' : 'Submit for review' }}</template>
         </button>
       </div>
+      <p v-if="isSubmitted" class="small muted mt-2 mb-0 submitted-note">
+        Your listing is with our team for review. You will be notified when it is approved, or told what to fix.
+        <RouterLink :to="listRoute">Back to my listings</RouterLink>
+      </p>
     </section>
   </div>
 </template>
@@ -1350,6 +1386,7 @@ onMounted(async () => {
 .step.problem { color: var(--danger-600); }
 .step.problem::after { content: ' !'; }
 .step-hint { margin: -8px 0 14px; }
+.submitted-note { text-align: right; }
 .step-actions { display: flex; align-items: center; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--ink-100); }
 .problems ul { margin: 6px 0 0; padding-left: 18px; }
 .problems li { margin: 2px 0; }
