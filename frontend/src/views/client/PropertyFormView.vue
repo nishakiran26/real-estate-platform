@@ -965,20 +965,20 @@ onMounted(async () => {
       <template v-if="showRera">
         <div class="config-table">
           <div class="config-row config-head" aria-hidden="true">
-            <span>Configuration *</span><span>Carpet area (sq.ft.) *</span><span>Price (₹) *</span>
+            <span>Configuration <span class="req">*</span></span><span>Carpet area (sq.ft.) <span class="req">*</span></span><span>Price (₹) <span class="req">*</span></span>
             <span>Super built-up (sq.ft.)</span><span>Units available</span><span>Availability</span><span></span>
           </div>
           <div v-for="(config, index) in configurations" :key="index" class="config-row">
             <label class="cell">
-              <span class="cell-label">Configuration *</span>
+              <span class="cell-label">Configuration <span class="req">*</span></span>
               <input v-model="config.name" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].name`] }" list="config-options" placeholder="2 BHK" required />
             </label>
             <label class="cell">
-              <span class="cell-label">Carpet area (sq.ft.) *</span>
+              <span class="cell-label">Carpet area (sq.ft.) <span class="req">*</span></span>
               <input v-model="config.carpet_area" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].carpet_area`] }" type="number" min="0" placeholder="650" required />
             </label>
             <label class="cell">
-              <span class="cell-label">Price (₹) *</span>
+              <span class="cell-label">Price (₹) <span class="req">*</span></span>
               <input v-model="config.price" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].price`] }" type="number" min="0" placeholder="6500000" required />
               <span v-if="Number(config.price) > 0" class="tiny muted">{{ formatPrice(Number(config.price)) }}</span>
             </label>
@@ -1108,7 +1108,7 @@ onMounted(async () => {
 
       <div class="form-grid">
         <label class="field">
-          <span class="label">Registration number</span>
+          <span class="label">Registration number <span class="req">*</span></span>
           <input v-model="rera.registration_number" class="input" :class="{ 'input-error': fieldErrors['rera.registration_number'] }" placeholder="P52100000000" />
         </label>
         <label class="field">
@@ -1159,7 +1159,8 @@ onMounted(async () => {
         <p class="small muted">
           Choose photos and documents now. They are uploaded when you save or submit the listing.
         </p>
-        <div class="panel-head"><h4>Photos</h4></div>
+        <div class="panel-head"><h4>Photos <span class="req-text">*</span></h4></div>
+        <p class="tiny muted mb-1">At least one property or society photo is required <span class="req-text">*</span>. A floor plan or map alone is not enough.</p>
         <div class="uploaders">
           <label v-for="type in MEDIA_TYPES" :key="type.value" class="uploader">
             <input type="file" accept="image/jpeg,image/png,image/webp" @change="queueFile($event, 'media', type.value)" />
@@ -1195,9 +1196,10 @@ onMounted(async () => {
 
       <template v-if="isEdit">
         <div class="panel-head">
-          <h4>Photos</h4>
+          <h4>Photos <span class="req-text">*</span></h4>
           <span v-if="uploading" class="tiny muted">Uploading…</span>
         </div>
+        <p class="tiny muted mb-1">At least one property or society photo is required <span class="req-text">*</span>. A floor plan or map alone is not enough.</p>
 
         <div class="uploaders">
           <label v-for="type in MEDIA_TYPES" :key="type.value" class="uploader">
@@ -1358,6 +1360,7 @@ onMounted(async () => {
 }
 .config-head { background: none; padding: 0 10px; font-size: 0.74rem; font-weight: 700; color: var(--ink-600); text-transform: uppercase; letter-spacing: 0.02em; }
 .cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.req-text, .config-head .req, .cell-label .req { color: var(--danger-600); }
 .cell-label { display: none; font-size: 0.76rem; font-weight: 600; color: var(--ink-600); }
 .cell.actions { flex-direction: row; gap: 4px; align-items: center; }
 .pending { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }

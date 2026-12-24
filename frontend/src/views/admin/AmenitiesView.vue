@@ -77,7 +77,7 @@ onMounted(() => store.loadReference())
         </label>
         <label class="field">
           <span class="label">Category</span>
-          <select v-model="form.category" class="select">
+          <select v-model="form.category" class="select" required>
             <option v-for="category in CATEGORIES" :key="category" :value="category">
               {{ category }}
             </option>

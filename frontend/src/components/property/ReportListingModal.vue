@@ -69,7 +69,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
         <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
 
         <fieldset class="reasons">
-          <legend class="label">What is wrong with it?</legend>
+          <legend class="label">What is wrong with it? <span class="req">*</span></legend>
           <label v-for="reason in REASONS" :key="reason.value" class="reason">
             <input v-model="form.reason" type="radio" :value="reason.value" />
             <span class="small">{{ reason.label }}</span>

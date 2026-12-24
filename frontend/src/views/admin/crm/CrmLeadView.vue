@@ -195,7 +195,7 @@ onMounted(load)
             </label>
             <label class="field">
               <span class="label">Lead stage</span>
-              <select v-model="form.stage" class="select">
+              <select v-model="form.stage" class="select" required>
                 <option v-for="o in options?.stages || []" :key="o.value" :value="o.value">{{ o.label }}</option>
               </select>
             </label>

@@ -99,7 +99,7 @@ const otpLogin = useSubmit(
       <div v-if="passwordLogin.error.value" class="alert alert-error mb-2">{{ passwordLogin.error.value }}</div>
 
       <label class="field">
-        <span class="label">Email or mobile number</span>
+        <span class="label">Email or mobile number <span class="req">*</span></span>
         <input
           v-model="form.identifier"
           class="input"

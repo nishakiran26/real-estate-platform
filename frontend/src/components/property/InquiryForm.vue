@@ -154,7 +154,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
       <label class="check">
         <input v-model="form.consent_contact" type="checkbox" required />
         <span class="tiny">
-          I agree that NestSpace may contact me about this enquiry by phone, WhatsApp or email.
+          I agree that NestSpace may contact me about this enquiry by phone, WhatsApp or email.<span class="req">*</span>
         </span>
       </label>
       <span v-if="fieldErrors.consent_contact" class="field-error">

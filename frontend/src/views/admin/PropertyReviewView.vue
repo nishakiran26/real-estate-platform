@@ -320,7 +320,7 @@ onMounted(load)
 
               <div v-if="rejectOpen">
                 <label class="field mb-1">
-                  <span class="label">Reason for rejection</span>
+                  <span class="label">Reason for rejection <span class="req">*</span></span>
                   <textarea
                     v-model="rejectReason"
                     class="textarea"

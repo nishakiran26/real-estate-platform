@@ -144,7 +144,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
         <label class="check">
           <input v-model="form.consent_contact" type="checkbox" required />
           <span class="tiny">
-            I agree to be contacted about this visit by phone, SMS or WhatsApp.
+            I agree to be contacted about this visit by phone, SMS or WhatsApp.<span class="req">*</span>
           </span>
         </label>
 
