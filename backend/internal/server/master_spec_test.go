@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rera/property-platform/backend/internal/models"
@@ -24,7 +25,7 @@ func TestInvalidRequestIsRejectedAndNotSaved(t *testing.T) {
 	if res.Status != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d (%s), want 422", res.Status, res.Message)
 	}
-	if res.Message != "Validation failed" {
+	if !strings.Contains(res.Message, "Pincode: must be exactly 6 digits") {
 		t.Errorf("message = %q; the body must be one readable JSON envelope", res.Message)
 	}
 	var count int64

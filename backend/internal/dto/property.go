@@ -443,7 +443,8 @@ type RentalResponse struct {
 // RentalRequest is the builder- or owner-facing payload for rental terms. It
 // accompanies a property whose purpose is RENT.
 type RentalRequest struct {
-	MonthlyRent     float64 `json:"monthly_rent" validate:"required,gt=0"`
+	// MonthlyRent may be left at zero on a draft; submitting requires it.
+	MonthlyRent     float64 `json:"monthly_rent" validate:"gte=0"`
 	SecurityDeposit float64 `json:"security_deposit" validate:"gte=0"`
 	// DepositMonths, when given, sets the deposit to that many months' rent.
 	DepositMonths       int      `json:"deposit_months" validate:"gte=0,lte=24"`

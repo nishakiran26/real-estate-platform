@@ -44,7 +44,9 @@ const rental = reactive({
   notice_period_days: 30,
 })
 
-const step = ref('basics') // basics | configurations | rera | media | review
+// basics | configurations | rera | media | review. The first save moves to the
+// edit page, which starts again on the step it is given here.
+const step = ref(String(route.query.step || 'basics'))
 const steps = computed(() =>
   [
     { key: 'basics', label: 'Basics' },
@@ -124,6 +126,120 @@ const uploading = ref(false)
 const error = ref('')
 const fieldErrors = ref({})
 
+// ---- Step by step -------------------------------------------------------
+// Each step is saved with its own "Save & continue" button. Before saving,
+// the step's own fields are checked here, so the person is told exactly what
+// is missing and where, instead of a general "validation failed".
+const problems = ref([])
+const problemsBox = ref(null)
+const stepIndex = computed(() => steps.value.findIndex((s) => s.key === step.value))
+const isLastStep = computed(() => stepIndex.value === steps.value.length - 1)
+function stepLabel(key) {
+  return steps.value.find((s) => s.key === key)?.label || 'Basics'
+}
+function goTo(key) {
+  step.value = steps.value.some((s) => s.key === key) ? key : 'basics'
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+function goPrev() {
+  if (stepIndex.value > 0) goTo(steps.value[stepIndex.value - 1].key)
+}
+function goNext() {
+  if (!isLastStep.value) goTo(steps.value[stepIndex.value + 1].key)
+}
+
+/** Which step a field is entered on, for errors the server reports. */
+function stepForField(field = '') {
+  if (field.startsWith('configurations') || field.startsWith('rental')) return 'configurations'
+  if (field.startsWith('rera')) return showRera.value ? 'rera' : 'basics'
+  if (field === 'media') return 'media'
+  return 'basics'
+}
+
+function showProblems(list) {
+  problems.value = list
+  fieldErrors.value = Object.fromEntries(list.map((p) => [p.field, p.message]))
+  if (list.length) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+// A property, society or room photo; a floor plan or map alone does not show
+// the home.
+const LISTING_PHOTOS = ['PROPERTY_IMAGE', 'SOCIETY_IMAGE', 'COVER_IMAGE', 'LIVING_ROOM', 'BEDROOM', 'KITCHEN', 'BATHROOM', 'BALCONY', 'BUILDING_EXTERIOR']
+
+function checkStep(key) {
+  const out = []
+  const add = (field, message) => out.push({ step: key, field, message })
+  if (key === 'basics') {
+    if (String(form.name || '').trim().length < 3) {
+      add('name', showRera.value ? 'Enter the project name (at least 3 letters)' : 'Enter a listing title (at least 3 letters), e.g. 2 BHK FLAT FOR SALE IN WAKAD')
+    }
+    if (!form.city_id) add('city_id', 'Choose the city')
+    if (!form.locality_id) add('locality_id', 'Choose the locality')
+    if (form.pincode && !/^\d{6}$/.test(String(form.pincode).trim())) add('pincode', 'Pincode must be exactly 6 digits')
+    if (isBroker.value && !String(form.brokerage_details || '').trim()) {
+      add('brokerage_details', 'State your brokerage, e.g. "1 month\'s rent" or "1% of the sale price". Brokers must disclose it.')
+    }
+    if (!String(form.address || '').trim()) add('address', 'Enter the address (street, landmark, area)')
+    if (!String(form.description || '').trim()) add('description', 'Write a short description of the property')
+  }
+  if (key === 'configurations') {
+    if (isRent.value && !(Number(rental.monthly_rent) > 0)) add('rental.monthly_rent', 'Enter the monthly rent')
+    const many = configurations.value.length > 1
+    configurations.value.forEach((c, i) => {
+      const unit = many ? `Unit ${i + 1}: ` : ''
+      if (!String(c.name || '').trim()) add(`configurations[${i}].name`, `${unit}choose the configuration (1 BHK, 2 BHK …)`)
+      if (showRera.value && !(Number(c.carpet_area) > 0)) add(`configurations[${i}].carpet_area`, `${unit}enter the carpet area`)
+      if (!isRent.value && !(Number(c.price) > 0)) add(`configurations[${i}].price`, `${unit}enter the price`)
+    })
+  }
+  if (key === 'rera' && showRera.value && !String(rera.registration_number || '').trim()) {
+    add('rera.registration_number', 'Enter the RERA registration number')
+  }
+  if (key === 'media') {
+    const hasPhoto =
+      media.value.some((m) => LISTING_PHOTOS.includes(m.media_type)) ||
+      pendingFiles.value.some((f) => f.kind === 'media' && LISTING_PHOTOS.includes(f.type))
+    if (!hasPhoto) add('media', 'Add at least one property or society photo (a floor plan or map alone is not enough)')
+  }
+  return out
+}
+
+/** Saves this step and moves on to the next one. */
+async function saveStep() {
+  const found = checkStep(step.value)
+  showProblems(found)
+  if (found.length) return
+  const next = steps.value[stepIndex.value + 1]?.key || ''
+  const saved = await save({ silent: true, nextStep: next })
+  if (!saved) return
+  ui.success(`${stepLabel(step.value)} saved`)
+  goNext()
+}
+
+/** Turns a failed request into the problems list, with the step to fix. */
+function reportFailure(err) {
+  const missing = err.payload?.data?.missing
+  if (Array.isArray(missing) && missing.length) {
+    showProblems(missing.map((m) => ({ ...m, step: m.step === 'rera' && !showRera.value ? 'basics' : m.step })))
+    error.value = ''
+    return
+  }
+  const fields = Object.entries(err.fields || {})
+  if (fields.length) {
+    showProblems(fields.map(([field, message]) => ({ step: stepForField(field), field, message })))
+    error.value = err.message
+    return
+  }
+  if (err.status === 401) {
+    error.value = 'Your session has expired. Please log in again, then save this step.'
+  } else {
+    error.value = err.message
+  }
+  ui.error(error.value)
+}
+
 const localities = computed(() =>
   store.localities.filter((locality) => String(locality.city_id) === String(form.city_id)),
 )
@@ -182,19 +298,6 @@ function bedroomsFrom(name) {
   return match ? Number(match[1]) : 0
 }
 
-// Every configuration row is checked before anything is sent, so all of
-// them are saved together or the person is told exactly which row to fix.
-function configurationProblem() {
-  if (isRent.value) return ''
-  for (const [i, c] of configurations.value.entries()) {
-    const row = configurations.value.length > 1 ? ` in row ${i + 1}` : ''
-    if (!String(c.name || '').trim()) return `Choose the configuration${row}`
-    if (showRera.value && !(Number(c.carpet_area) > 0)) return `Enter the carpet area${row} (${c.name})`
-    if (!(Number(c.price) > 0)) return `Enter the price${row} (${c.name})`
-  }
-  return ''
-}
-
 function configurationSummary() {
   if (isRent.value) return ''
   return configurations.value
@@ -245,6 +348,10 @@ function toggleAmenity(id) {
     : [...amenityIds.value, id]
 }
 
+function namedConfigurations() {
+  return configurations.value.filter((c) => String(c.name || '').trim())
+}
+
 function buildPayload() {
   // The map pin comes from the locality; nobody types coordinates.
   const { latitude, longitude, ...fields } = form // eslint-disable-line no-unused-vars
@@ -257,7 +364,7 @@ function buildPayload() {
     brokerage_details: isBroker.value ? form.brokerage_details.trim() : form.brokerage_details,
     city_id: Number(form.city_id) || 0,
     locality_id: Number(form.locality_id) || 0,
-    configurations: configurations.value.map((config) => ({
+    configurations: namedConfigurations().length ? namedConfigurations().map((config) => ({
       ...config,
       carpet_area: Number(config.carpet_area) || 0,
       built_up_area: Number(config.built_up_area) || 0,
@@ -270,7 +377,7 @@ function buildPayload() {
       max_price: Number(config.max_price) || 0,
       number_of_units: Number(config.number_of_units) || 0,
       bedrooms: showRera.value ? bedroomsFrom(config.name) || Number(config.bedrooms) || 0 : Number(config.bedrooms) || 0,
-    })),
+    })) : isEdit.value ? undefined : [],
     amenity_ids: amenityIds.value,
     rera: showRera.value && rera.registration_number ? { ...rera } : null,
     purpose: purpose.value,
@@ -291,16 +398,9 @@ function buildPayload() {
   }
 }
 
-async function save({ silent = false } = {}) {
-  const problem = configurationProblem()
-  if (problem) {
-    step.value = 'configurations'
-    ui.error(problem)
-    return null
-  }
+async function save({ silent = false, nextStep = '' } = {}) {
   saving.value = true
   error.value = ''
-  fieldErrors.value = {}
   const creating = !isEdit.value
   try {
     const payload = buildPayload()
@@ -315,14 +415,12 @@ async function save({ silent = false } = {}) {
     if (!silent) ui.success(creating ? 'Draft saved' : 'Changes saved')
 
     if (creating) {
-      router.replace({ name: 'client-property-edit', params: { id: res.data.id } })
+      router.replace({ name: 'client-property-edit', params: { id: res.data.id }, query: nextStep ? { step: nextStep } : {} })
     }
     if (!uploaded) return null
     return res.data
   } catch (err) {
-    error.value = err.message
-    fieldErrors.value = err.fields || {}
-    ui.error(err.message)
+    reportFailure(err)
     return null
   } finally {
     saving.value = false
@@ -330,15 +428,12 @@ async function save({ silent = false } = {}) {
 }
 
 async function submitForReview() {
-  if (isBroker.value && !form.brokerage_details.trim()) {
-    step.value = 'basics'
-    ui.error('Please state your brokerage before submitting. Brokers must disclose it.')
-    return
-  }
-  const problem = configurationProblem()
-  if (problem) {
-    step.value = 'configurations'
-    ui.error(problem)
+  // Every step is checked before anything is sent, and everything missing is
+  // listed at once with a link to its step.
+  const found = steps.value.flatMap((s) => checkStep(s.key))
+  showProblems(found)
+  if (found.length) {
+    ui.error(found.length === 1 ? found[0].message : `${found.length} things need attention before submitting`)
     return
   }
 
@@ -368,7 +463,7 @@ async function submitForReview() {
     ui.success(auth.isAdmin ? 'Published' : 'Submitted for review')
     router.push(listRoute.value)
   } catch (err) {
-    ui.error(err.message)
+    reportFailure(err)
   }
 }
 
@@ -524,18 +619,7 @@ onMounted(async () => {
         </p>
       </div>
       <div class="row">
-        <RouterLink class="btn btn-ghost" :to="listRoute">Cancel</RouterLink>
-        <button class="btn btn-outline" :disabled="saving" @click="save()">
-          {{ saving ? 'Saving…' : isEdit ? 'Save' : 'Save draft' }}
-        </button>
-        <button
-          v-if="!['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
-          class="btn btn-primary"
-          :disabled="saving"
-          @click="submitForReview"
-        >
-          {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
-        </button>
+        <RouterLink class="btn btn-ghost" :to="listRoute">{{ isEdit ? 'Back to listings' : 'Cancel' }}</RouterLink>
       </div>
     </div>
 
@@ -544,19 +628,38 @@ onMounted(async () => {
       <div class="tiny mt-1">Correct the details above and submit again.</div>
     </div>
 
-    <div v-if="error" class="alert alert-error mb-2">{{ error }}</div>
+    <div v-if="error && !problems.length" class="alert alert-error mb-2" role="alert">
+      <strong>Could not save.</strong> {{ error }}
+    </div>
+
+    <div v-if="problems.length" ref="problemsBox" class="alert alert-error mb-2 problems" role="alert">
+      <strong>
+        {{ problems.length === 1 ? 'Please fix this:' : `Please fix these ${problems.length} things:` }}
+      </strong>
+      <ul>
+        <li v-for="p in problems" :key="p.field + p.message">
+          <button type="button" class="link" @click="goTo(p.step)">{{ stepLabel(p.step) }}</button>
+          — {{ p.message }}
+        </li>
+      </ul>
+    </div>
 
     <nav class="steps">
       <button
-        v-for="item in steps"
+        v-for="(item, i) in steps"
         :key="item.key"
+        type="button"
         class="step"
-        :class="{ active: step === item.key }"
-        @click="step = item.key"
+        :class="{ active: step === item.key, problem: problems.some((p) => p.step === item.key) }"
+        @click="goTo(item.key)"
       >
-        {{ item.label }}
+        {{ i + 1 }}. {{ item.label }}
       </button>
     </nav>
+    <p class="tiny muted step-hint">
+      Fill in each step and press <strong>Save &amp; continue</strong>. Your work is saved as a draft at every step;
+      nothing is visible to others until you submit it on the last step.
+    </p>
 
     <!-- Basics ------------------------------------------------------------ -->
     <section v-show="step === 'basics'" class="panel">
@@ -671,7 +774,8 @@ onMounted(async () => {
 
         <label class="field">
           <span class="label">Pincode</span>
-          <input v-model="form.pincode" class="input" maxlength="6" inputmode="numeric" />
+          <input v-model="form.pincode" class="input" :class="{ 'input-error': fieldErrors.pincode }" maxlength="6" inputmode="numeric" />
+          <span v-if="fieldErrors.pincode" class="field-error">{{ fieldErrors.pincode }}</span>
         </label>
 
         <label v-if="!isRent" class="field">
@@ -716,15 +820,17 @@ onMounted(async () => {
       </label>
 
       <label class="field">
-        <span class="label">Address</span>
-        <input v-model="form.address" class="input" placeholder="Street, landmark, area" />
+        <span class="label">Address <span class="req">*</span></span>
+        <input v-model="form.address" class="input" :class="{ 'input-error': fieldErrors.address }" placeholder="Street, landmark, area" />
+        <span v-if="fieldErrors.address" class="field-error">{{ fieldErrors.address }}</span>
       </label>
 
       <label class="field">
-        <span class="label">Description</span>
+        <span class="label">Description <span class="req">*</span></span>
         <textarea
           v-model="form.description"
           class="textarea"
+          :class="{ 'input-error': fieldErrors.description }"
           rows="6"
           :placeholder="
             showRera
@@ -732,6 +838,7 @@ onMounted(async () => {
               : 'Describe the home: floor, facing, parking, nearby schools, offices and transport.'
           "
         ></textarea>
+        <span v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description }}</span>
       </label>
 
       <div class="panel-head mt-2"><h4>Amenities</h4></div>
@@ -745,6 +852,14 @@ onMounted(async () => {
           <span>{{ amenity.name }}</span>
         </label>
       </div>
+
+      <div class="step-actions">
+        <button v-if="stepIndex > 0" class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
+        <span class="grow"></span>
+        <button class="btn btn-primary" type="button" :disabled="saving || uploading" @click="saveStep">
+          {{ saving || uploading ? 'Saving…' : 'Save & continue →' }}
+        </button>
+      </div>
     </section>
 
     <!-- Configurations ---------------------------------------------------- -->
@@ -754,7 +869,8 @@ onMounted(async () => {
         <div class="form-grid">
           <label class="field">
             <span class="label">Monthly rent (₹) <span class="req">*</span></span>
-            <input v-model="rental.monthly_rent" class="input" type="number" min="0" required />
+            <input v-model="rental.monthly_rent" class="input" :class="{ 'input-error': fieldErrors['rental.monthly_rent'] }" type="number" min="0" required />
+            <span v-if="fieldErrors['rental.monthly_rent']" class="field-error">{{ fieldErrors['rental.monthly_rent'] }}</span>
           </label>
           <label class="field">
             <span class="label">Deposit (months of rent)</span>
@@ -846,15 +962,15 @@ onMounted(async () => {
           <div v-for="(config, index) in configurations" :key="index" class="config-row">
             <label class="cell">
               <span class="cell-label">Configuration *</span>
-              <input v-model="config.name" class="input" list="config-options" placeholder="2 BHK" required />
+              <input v-model="config.name" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].name`] }" list="config-options" placeholder="2 BHK" required />
             </label>
             <label class="cell">
               <span class="cell-label">Carpet area (sq.ft.) *</span>
-              <input v-model="config.carpet_area" class="input" type="number" min="0" placeholder="650" required />
+              <input v-model="config.carpet_area" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].carpet_area`] }" type="number" min="0" placeholder="650" required />
             </label>
             <label class="cell">
               <span class="cell-label">Price (₹) *</span>
-              <input v-model="config.price" class="input" type="number" min="0" placeholder="6500000" required />
+              <input v-model="config.price" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].price`] }" type="number" min="0" placeholder="6500000" required />
               <span v-if="Number(config.price) > 0" class="tiny muted">{{ formatPrice(Number(config.price)) }}</span>
             </label>
             <label class="cell">
@@ -912,7 +1028,7 @@ onMounted(async () => {
             <label class="field">
               <span class="label">Configuration <span class="req">*</span></span>
               <input v-if="showRera" v-model="config.name" class="input" placeholder="2 BHK" required />
-              <select v-else v-model="config.name" class="select" required>
+              <select v-else v-model="config.name" class="select" :class="{ 'input-error': fieldErrors[`configurations[${index}].name`] }" required>
                 <option value="" disabled>Select</option>
                 <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
                 <!-- A listing posted before the fixed list keeps its old name. -->
@@ -921,7 +1037,8 @@ onMounted(async () => {
             </label>
             <label v-if="!isRent" class="field">
               <span class="label">Price (₹) <span class="req">*</span></span>
-              <input v-model="config.price" class="input" type="number" min="0" required />
+              <input v-model="config.price" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].price`] }" type="number" min="0" required />
+              <span v-if="fieldErrors[`configurations[${index}].price`]" class="field-error">Enter the price</span>
             </label>
             <label class="field">
               <span class="label">Carpet area (sq.ft.)</span>
@@ -962,6 +1079,14 @@ onMounted(async () => {
           </div>
         </div>
       </template>
+
+      <div class="step-actions">
+        <button v-if="stepIndex > 0" class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
+        <span class="grow"></span>
+        <button class="btn btn-primary" type="button" :disabled="saving || uploading" @click="saveStep">
+          {{ saving || uploading ? 'Saving…' : 'Save & continue →' }}
+        </button>
+      </div>
     </section>
 
     <!-- RERA -------------------------------------------------------------- -->
@@ -975,7 +1100,7 @@ onMounted(async () => {
       <div class="form-grid">
         <label class="field">
           <span class="label">Registration number</span>
-          <input v-model="rera.registration_number" class="input" placeholder="P52100000000" />
+          <input v-model="rera.registration_number" class="input" :class="{ 'input-error': fieldErrors['rera.registration_number'] }" placeholder="P52100000000" />
         </label>
         <label class="field">
           <span class="label">Authority</span>
@@ -1009,6 +1134,14 @@ onMounted(async () => {
         <span class="label">Meta description</span>
         <textarea v-model="form.meta_description" class="textarea" rows="3" maxlength="500"></textarea>
       </label>
+
+      <div class="step-actions">
+        <button v-if="stepIndex > 0" class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
+        <span class="grow"></span>
+        <button class="btn btn-primary" type="button" :disabled="saving || uploading" @click="saveStep">
+          {{ saving || uploading ? 'Saving…' : 'Save & continue →' }}
+        </button>
+      </div>
     </section>
 
     <!-- Media ------------------------------------------------------------- -->
@@ -1105,6 +1238,14 @@ onMounted(async () => {
           </li>
         </ul>
       </template>
+
+      <div class="step-actions">
+        <button v-if="stepIndex > 0" class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
+        <span class="grow"></span>
+        <button class="btn btn-primary" type="button" :disabled="saving || uploading" @click="saveStep">
+          {{ saving || uploading ? 'Saving…' : 'Save & continue →' }}
+        </button>
+      </div>
     </section>
 
     <!-- Review ------------------------------------------------------------ -->
@@ -1119,8 +1260,9 @@ onMounted(async () => {
           The size and price
         </li>
         <li :class="{ done: Boolean(form.address) }">The address</li>
-        <li :class="{ done: form.description?.length > 40 }">A description people can act on</li>
-        <li :class="{ done: media.length > 0 }">At least one photo</li>
+        <li :class="{ done: Boolean(form.description?.trim()) }">A description</li>
+        <li :class="{ done: !checkStep('media').length }">At least one property or society photo</li>
+        <li v-if="isBroker" :class="{ done: Boolean(form.brokerage_details.trim()) }">Your brokerage</li>
         <li v-if="showRera" :class="{ done: Boolean(rera.registration_number) }">
           RERA registration number
         </li>
@@ -1142,9 +1284,22 @@ onMounted(async () => {
       <p v-if="!auth.isAdmin" class="small muted mt-3 mb-0">
         After you submit, our team reviews the listing. It becomes visible to others once approved.
       </p>
-      <button class="btn btn-primary mt-2" :disabled="saving || uploading" @click="submitForReview">
-        {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
-      </button>
+      <div class="step-actions">
+        <button class="btn btn-ghost" type="button" @click="goPrev">← Back</button>
+        <span class="grow"></span>
+        <button class="btn btn-outline" type="button" :disabled="saving || uploading" @click="save()">
+          {{ saving ? 'Saving…' : 'Save as draft' }}
+        </button>
+        <button
+          v-if="!['PUBLISHED', 'SUBMITTED', 'UNDER_REVIEW'].includes(property?.property_status)"
+          class="btn btn-primary"
+          type="button"
+          :disabled="saving || uploading"
+          @click="submitForReview"
+        >
+          {{ auth.isAdmin ? 'Publish' : 'Submit for review' }}
+        </button>
+      </div>
     </section>
   </div>
 </template>
@@ -1176,6 +1331,13 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .step.active { background: var(--white); color: var(--brand-800); box-shadow: var(--shadow-sm); }
+.step.problem { color: var(--danger-600); }
+.step.problem::after { content: ' !'; }
+.step-hint { margin: -8px 0 14px; }
+.step-actions { display: flex; align-items: center; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--ink-100); }
+.problems ul { margin: 6px 0 0; padding-left: 18px; }
+.problems li { margin: 2px 0; }
+.problems .link { background: none; border: 0; padding: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 .amenity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; }
 

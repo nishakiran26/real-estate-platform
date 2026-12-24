@@ -36,7 +36,8 @@ func bind(c echo.Context, req any) error {
 		return errResponded
 	}
 	if err := c.Validate(req); err != nil {
-		resp := dto.NewErrorResponse("Validation failed", validators.Errors(err))
+		fields := validators.Errors(err)
+		resp := dto.NewErrorResponse(validators.Summary(fields), fields)
 		if werr := c.JSON(http.StatusUnprocessableEntity, resp); werr != nil {
 			return werr
 		}
@@ -135,7 +136,7 @@ func callerClientID(c echo.Context) (uint, error) {
 	}
 	id := middleware.ClientID(c)
 	if id == nil || *id == 0 {
-		return 0, services.Forbidden("Your account is not linked to a builder profile")
+		return 0, services.Forbidden("Your account is not set up to post properties yet. Log out and log in again; if that does not help, choose Post a property and turn on posting as an owner or broker.")
 	}
 	return *id, nil
 }

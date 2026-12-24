@@ -364,10 +364,8 @@ func (s *PropertyService) create(ctx context.Context, clientID, userID uint, req
 	if !asAdmin && !city.IsLive {
 		return nil, Invalid(city.Name + " is coming soon. Listings are open in live cities only.")
 	}
-	if len(req.Configurations) == 0 {
-		return nil, Invalid("Add at least one unit configuration")
-	}
-
+	// A draft can be saved one step at a time; what a listing must have is
+	// checked when it is submitted.
 	purpose := models.PurposeBuy
 	if strings.EqualFold(req.Purpose, string(models.PurposeRent)) {
 		purpose = models.PurposeRent
@@ -651,11 +649,6 @@ func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint)
 	if err := validateForSubmission(p); err != nil {
 		return nil, err
 	}
-	// A broker must disclose their brokerage before a customer proceeds, so
-	// the listing cannot go for review without it.
-	if p.Client.ProfileType == models.ProfileAgent && strings.TrimSpace(p.BrokerageDetails) == "" {
-		return nil, Invalid("Please state your brokerage (for example \"1 month's rent\") before submitting. Brokers must disclose it.")
-	}
 	if clientID == 0 {
 		if err := assertPublishable(p); err != nil {
 			return nil, err
@@ -672,36 +665,70 @@ func (s *PropertyService) Submit(ctx context.Context, id, clientID, userID uint)
 	return s.GetForClient(ctx, id, clientID)
 }
 
-// validateForSubmission enforces the completeness rules a reviewer relies on.
+// MissingItem is one thing a listing needs before it can be submitted, with
+// the form step where it is entered, so the form can take the person there.
+type MissingItem struct {
+	Step    string `json:"step"`
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// validateForSubmission enforces the completeness rules a reviewer relies on,
+// and lists everything missing at once rather than one item per attempt.
 func validateForSubmission(p *models.Property) error {
-	var missing []string
-	if len(p.Configurations) == 0 {
-		missing = append(missing, "at least one unit configuration")
+	var missing []MissingItem
+	add := func(step, field, message string) {
+		missing = append(missing, MissingItem{Step: step, Field: field, Message: message})
 	}
-	if strings.TrimSpace(p.Description) == "" {
-		missing = append(missing, "a project description")
-	}
-	if strings.TrimSpace(p.Address) == "" {
-		missing = append(missing, "the site address")
-	}
-	if !hasListingImage(p.Media) {
-		missing = append(missing, "at least one property image")
+	what := "property"
+	if p.IsProject {
+		what = "project"
 	}
 
-	// RERA registration applies to builder projects. An owner letting or
-	// reselling one flat has no project registration of their own to give, so
-	// demanding one would make their listing impossible to submit.
+	if p.Client.ProfileType == models.ProfileAgent && strings.TrimSpace(p.BrokerageDetails) == "" {
+		add("basics", "brokerage_details", "your brokerage (for example \"1 month's rent\"); brokers must disclose it")
+	}
+	if strings.TrimSpace(p.Address) == "" {
+		add("basics", "address", "the "+what+" address")
+	}
+	if strings.TrimSpace(p.Description) == "" {
+		add("basics", "description", "a description of the "+what)
+	}
+	if len(p.Configurations) == 0 {
+		add("configurations", "configurations", "the configuration (1 BHK, 2 BHK …)")
+	}
 	if p.Purpose == models.PurposeRent {
 		if p.RentalDetails == nil || p.RentalDetails.MonthlyRent <= 0 {
-			missing = append(missing, "the monthly rent")
+			add("configurations", "rental.monthly_rent", "the monthly rent")
 		}
-	} else if p.IsProject && (p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "") {
-		missing = append(missing, "the RERA registration number")
+	} else {
+		for i, c := range p.Configurations {
+			if c.Price <= 0 {
+				add("configurations", fmt.Sprintf("configurations[%d].price", i), "the price of "+c.Name)
+			}
+		}
+		// RERA registration applies to builder projects. An owner reselling
+		// one flat has no project registration of their own to give.
+		if p.IsProject && (p.RERADetails.ID == 0 || strings.TrimSpace(p.RERADetails.RegistrationNumber) == "") {
+			add("rera", "rera.registration_number", "the RERA registration number")
+		}
 	}
-	if len(missing) > 0 {
-		return Invalid("Before submitting, please add " + joinWithAnd(missing) + ".")
+	if !hasListingImage(p.Media) {
+		add("media", "media", "at least one photo of the "+what+" (a floor plan or map alone is not enough)")
 	}
-	return nil
+
+	if len(missing) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(missing))
+	for _, m := range missing {
+		parts = append(parts, m.Message)
+	}
+	return &Error{
+		Kind:    KindInvalid,
+		Message: "Before submitting, please add " + joinWithAnd(parts) + ".",
+		Data:    map[string]any{"missing": missing},
+	}
 }
 
 // StatusHistory returns the approval trail for a listing the caller may see.
@@ -1091,25 +1118,14 @@ func joinWithAnd(items []string) string {
 // validatePurposePayload enforces the rules that depend on the purpose, which a
 // struct tag cannot express: a sale listing needs a price on every unit, and a
 // rental needs its rent.
+// validatePurposePayload checks what is wrong whenever it is saved. Missing
+// prices and rent are allowed on a draft and reported on submission.
 func validatePurposePayload(purpose models.PropertyPurpose, configs []dto.ConfigurationRequest, rental *dto.RentalRequest) error {
 	if purpose == models.PurposeRent {
-		if rental == nil {
-			return Invalid("Add the rental terms, starting with the monthly rent")
-		}
-		if rental.MonthlyRent <= 0 {
-			return Invalid("Enter the monthly rent")
-		}
-		if rental.MaxLeaseMonths > 0 && rental.MaxLeaseMonths < rental.MinLeaseMonths {
-			return Invalid("The maximum lease cannot be shorter than the minimum")
+		if rental != nil && rental.MaxLeaseMonths > 0 && rental.MaxLeaseMonths < rental.MinLeaseMonths {
+			return Invalid("Maximum lease cannot be shorter than the minimum lease")
 		}
 		return nil
-	}
-
-	// Sale listings price each unit configuration.
-	for _, c := range configs {
-		if c.Price <= 0 {
-			return Invalid("Enter a price for every configuration, including " + c.Name)
-		}
 	}
 	if rental != nil {
 		return Invalid("Rental terms can only be set on a listing offered for rent")
