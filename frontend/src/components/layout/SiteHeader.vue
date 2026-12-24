@@ -1,5 +1,6 @@
 <script setup>
 import BrandLogo from '@/components/layout/BrandLogo.vue'
+import UserMenu from '@/components/layout/UserMenu.vue'
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -16,7 +17,6 @@ const router = useRouter()
 const route = useRoute()
 
 const menuOpen = ref(false)
-const accountOpen = ref(false)
 
 /** The main menu, in the order the business asked for. */
 const NAV = [
@@ -35,7 +35,6 @@ watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false
-    accountOpen.value = false
   },
 )
 
@@ -82,36 +81,7 @@ async function logout() {
           <span class="visually-hidden">Saved properties</span>
         </RouterLink>
 
-        <template v-if="auth.isAuthenticated">
-          <div class="account">
-            <button class="avatar" :aria-expanded="accountOpen" @click="accountOpen = !accountOpen">
-              {{ auth.initials }}
-            </button>
-            <div v-if="accountOpen" class="dropdown" @click="accountOpen = false">
-              <div class="dropdown-head">
-                <strong class="truncate">{{ auth.displayName }}</strong>
-                <span class="tiny muted truncate">{{ auth.user?.email || auth.user?.mobile }}</span>
-              </div>
-              <RouterLink v-if="auth.isAdmin" :to="{ name: 'admin-dashboard' }">
-                Admin console
-              </RouterLink>
-              <RouterLink v-if="auth.isClient && !auth.isAdmin" :to="{ name: 'client-dashboard' }">
-                My listings
-              </RouterLink>
-              <RouterLink v-if="auth.isCustomer" :to="{ name: 'customer-dashboard' }">
-                My dashboard
-              </RouterLink>
-              <RouterLink v-if="auth.isCustomer" :to="{ name: 'customer-saved' }">
-                Saved properties
-              </RouterLink>
-              <RouterLink v-if="auth.isCustomer" :to="{ name: 'customer-inquiries' }">
-                My inquiries
-              </RouterLink>
-              <button class="dropdown-item" @click="logout">Log out</button>
-            </div>
-          </div>
-        </template>
-
+        <UserMenu v-if="auth.isAuthenticated" />
         <RouterLink v-else :to="{ name: 'login' }" class="btn btn-ghost btn-sm hide-mobile">
           Log in
         </RouterLink>
@@ -137,7 +107,10 @@ async function logout() {
           <RouterLink :to="{ name: 'login' }">Log in</RouterLink>
           <RouterLink :to="{ name: 'register' }">Create an account</RouterLink>
         </template>
-        <button v-else class="dropdown-item" @click="logout">Log out</button>
+        <template v-else>
+          <RouterLink :to="auth.isClient || auth.isAdmin ? { name: 'client-settings' } : { name: 'customer-profile' }">Account details</RouterLink>
+          <button class="dropdown-item" @click="logout">Log out</button>
+        </template>
       </div>
     </Transition>
   </header>
@@ -223,41 +196,6 @@ async function logout() {
   place-items: center;
 }
 
-.account { position: relative; }
-.avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--ink-200);
-  background: var(--brand-50);
-  color: var(--brand-800);
-  font-weight: 700;
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-.avatar:hover { background: var(--brand-100); }
-
-.dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 220px;
-  background: var(--white);
-  border: 1px solid var(--ink-200);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-}
-.dropdown-head {
-  display: flex;
-  flex-direction: column;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ink-100);
-  margin-bottom: 4px;
-}
-.dropdown a,
 .dropdown-item {
   padding: 9px 12px;
   border-radius: var(--radius-sm);
@@ -269,7 +207,6 @@ async function logout() {
   cursor: pointer;
   font-weight: 500;
 }
-.dropdown a:hover,
 .dropdown-item:hover { background: var(--ink-100); color: var(--brand-800); }
 
 .burger {

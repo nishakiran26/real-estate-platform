@@ -1,6 +1,7 @@
 <script setup>
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
+import UserMenu from '@/components/layout/UserMenu.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -230,7 +231,7 @@ async function logout() {
             <strong class="small">{{ auth.displayName }}</strong>
             <span class="tiny muted">{{ auth.roles.join(', ') }}</span>
           </div>
-          <span class="avatar">{{ auth.initials }}</span>
+          <UserMenu />
         </div>
       </header>
 
@@ -343,15 +344,6 @@ async function logout() {
 
 .user { display: flex; align-items: center; gap: 10px; }
 .user-meta { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-.avatar {
-  width: 34px; height: 34px;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--brand-50);
-  color: var(--brand-800);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
 
 .verify-banner {
   padding: 10px 22px;
