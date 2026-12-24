@@ -148,12 +148,12 @@ type PaymentSettings struct {
 // UpdateSiteSettingsRequest edits the central contact details. Pointers keep
 // an omitted field unchanged.
 type UpdateSiteSettingsRequest struct {
-	ContactPhone     *string `json:"contact_phone" validate:"omitempty,max=30"`
-	WhatsAppNumber   *string `json:"whatsapp_number" validate:"omitempty,max=30"`
-	BusinessEmail    *string `json:"business_email" validate:"omitempty,max=255"`
-	Domain           *string `json:"domain" validate:"omitempty,max=255"`
-	GrievanceContact *string `json:"grievance_contact" validate:"omitempty,max=500"`
-	ServiceArea      *string `json:"service_area" validate:"omitempty,max=200"`
+	ContactPhone     *string `json:"contact_phone" validate:"omitzero,max=30"`
+	WhatsAppNumber   *string `json:"whatsapp_number" validate:"omitzero,max=30"`
+	BusinessEmail    *string `json:"business_email" validate:"omitzero,max=255"`
+	Domain           *string `json:"domain" validate:"omitzero,max=255"`
+	GrievanceContact *string `json:"grievance_contact" validate:"omitzero,max=500"`
+	ServiceArea      *string `json:"service_area" validate:"omitzero,max=200"`
 }
 
 // --- Dashboard ---------------------------------------------------------------

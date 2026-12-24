@@ -45,18 +45,18 @@ type CreatePropertyRequest struct {
 // UpdatePropertyRequest uses pointers so an omitted field keeps its value.
 type UpdatePropertyRequest struct {
 	Name               *string  `json:"name" validate:"omitempty,min=3,max=300"`
-	ProjectName        *string  `json:"project_name" validate:"omitempty,max=300"`
-	BuilderName        *string  `json:"builder_name" validate:"omitempty,max=300"`
+	ProjectName        *string  `json:"project_name" validate:"omitzero,max=300"`
+	BuilderName        *string  `json:"builder_name" validate:"omitzero,max=300"`
 	PropertyType       *string  `json:"property_type" validate:"omitempty,oneof=APARTMENT FLAT VILLA ROW_HOUSE PLOT PENTHOUSE STUDIO_APARTMENT COMMERCIAL_OFFICE COMMERCIAL_SHOP OTHER"`
 	ConstructionStatus *string  `json:"construction_status" validate:"omitempty,oneof=UPCOMING UNDER_CONSTRUCTION READY_TO_MOVE SOLD_OUT"`
 	CityID             *uint    `json:"city_id"`
 	LocalityID         *uint    `json:"locality_id"`
-	Address            *string  `json:"address" validate:"omitempty,max=1000"`
-	Pincode            *string  `json:"pincode" validate:"omitempty,len=6"`
-	Latitude           *float64 `json:"latitude" validate:"omitempty,gte=-90,lte=90"`
-	Longitude          *float64 `json:"longitude" validate:"omitempty,gte=-180,lte=180"`
-	Description        *string  `json:"description" validate:"omitempty,max=20000"`
-	PossessionDate     *string  `json:"possession_date" validate:"omitempty,datetime=2006-01-02"`
+	Address            *string  `json:"address" validate:"omitzero,max=1000"`
+	Pincode            *string  `json:"pincode" validate:"omitzero,len=6"`
+	Latitude           *float64 `json:"latitude" validate:"omitzero,gte=-90,lte=90"`
+	Longitude          *float64 `json:"longitude" validate:"omitzero,gte=-180,lte=180"`
+	Description        *string  `json:"description" validate:"omitzero,max=20000"`
+	PossessionDate     *string  `json:"possession_date" validate:"omitzero,datetime=2006-01-02"`
 
 	// A nil slice leaves the collection untouched; an empty slice clears it.
 	Configurations []ConfigurationRequest `json:"configurations" validate:"omitempty,dive"`
@@ -68,10 +68,10 @@ type UpdatePropertyRequest struct {
 
 	ConstructionTags         []string `json:"construction_tags" validate:"omitempty,max=4,dive,oneof=UPCOMING UNDER_CONSTRUCTION READY_TO_MOVE SOLD_OUT"`
 	ConstructionTagsOverride *bool    `json:"construction_tags_override"`
-	BrokerageDetails         *string  `json:"brokerage_details" validate:"omitempty,max=300"`
+	BrokerageDetails         *string  `json:"brokerage_details" validate:"omitzero,max=300"`
 
-	MetaTitle       *string `json:"meta_title" validate:"omitempty,max=300"`
-	MetaDescription *string `json:"meta_description" validate:"omitempty,max=500"`
+	MetaTitle       *string `json:"meta_title" validate:"omitzero,max=300"`
+	MetaDescription *string `json:"meta_description" validate:"omitzero,max=500"`
 }
 
 type ConfigurationRequest struct {

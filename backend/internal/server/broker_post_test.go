@@ -127,3 +127,27 @@ func TestADraftSavesStepByStepAndSubmissionListsWhatIsMissing(t *testing.T) {
 		t.Errorf("buyer posting: status %d, %q", denied.Status, denied.Message)
 	}
 }
+
+// After the first step the form is on the edit page, and every later step
+// sends the whole form again with its blank optional fields as "". A blank
+// possession date or pincode is "not given", not an invalid date or pincode.
+func TestLaterStepsSaveWithBlankOptionalFields(t *testing.T) {
+	env := setup(t)
+	cityID, localityID := env.seedLocation(t)
+	token := env.registerOwner(t, "steps@example.com", "9811100799", "Step Saver")
+
+	for _, purpose := range []string{"RENT", "BUY"} {
+		created := env.do(t, http.MethodPost, "/api/v1/client/properties", token, formPayload(cityID, localityID, purpose))
+		if created.Status != http.StatusCreated {
+			t.Fatalf("%s: first step not saved: %d (%s)", purpose, created.Status, created.Message)
+		}
+		id := int(created.Data["id"].(float64))
+
+		update := formPayload(cityID, localityID, purpose)
+		delete(update, "purpose")
+		res := env.do(t, http.MethodPut, fmt.Sprintf("/api/v1/client/properties/%d", id), token, update)
+		if res.Status != http.StatusOK {
+			t.Errorf("%s: the next step was refused: %d (%s)", purpose, res.Status, res.Message)
+		}
+	}
+}

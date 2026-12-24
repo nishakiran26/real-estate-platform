@@ -218,6 +218,15 @@ async function saveStep() {
   goNext()
 }
 
+/** "configurations[0].price" -> "Unit 1 price", "possession_date" -> "Possession date". */
+function fieldLabel(field = '') {
+  const unit = field.match(/^configurations\[(\d+)\]\.(.+)$/)
+  const words = (s) => s.replace(/_/g, ' ')
+  if (unit) return `Unit ${Number(unit[1]) + 1} ${words(unit[2])}`
+  const name = words(field.split('.').pop() || field)
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
 /** Turns a failed request into the problems list, with the step to fix. */
 function reportFailure(err) {
   const missing = err.payload?.data?.missing
@@ -228,7 +237,7 @@ function reportFailure(err) {
   }
   const fields = Object.entries(err.fields || {})
   if (fields.length) {
-    showProblems(fields.map(([field, message]) => ({ step: stepForField(field), field, message })))
+    showProblems(fields.map(([field, message]) => ({ step: stepForField(field), field, message: `${fieldLabel(field)}: ${message}` })))
     error.value = err.message
     return
   }
