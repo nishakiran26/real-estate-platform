@@ -104,7 +104,7 @@ func (m *AuthMiddleware) RequireRole(roles ...string) echo.MiddlewareFunc {
 // roleMessage says why the caller was turned away and what to do about it.
 func roleMessage(roles []string) string {
 	for _, r := range roles {
-		if r == RoleClient {
+		if r == RoleClient || r == RoleOwner || r == RoleBroker || r == RoleBuilder {
 			return "This account cannot post properties. Posting needs an owner, broker or builder account: choose Post a property and turn on posting for your account, then try again."
 		}
 	}

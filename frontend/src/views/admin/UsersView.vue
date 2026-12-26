@@ -86,7 +86,9 @@ onMounted(() => load())
         <option value="">All roles</option>
         <option value="ADMIN">Admin accounts</option>
         <option value="EMPLOYEE">Employee accounts</option>
-        <option value="CLIENT">Owner, broker & builder accounts</option>
+        <option value="OWNER">Owner accounts</option>
+        <option value="BROKER">Broker accounts</option>
+        <option value="BUILDER">Builder accounts</option>
         <option value="CUSTOMER">Client accounts</option>
       </select>
       <select v-model="status" class="select" @change="load(1)">

@@ -126,7 +126,7 @@ func ensureDemoBuilder(db *gorm.DB, b demoBuilder) (*models.Client, error) {
 		if err := db.Create(&user).Error; err != nil {
 			return nil, fmt.Errorf("seed builder user %s: %w", b.email, err)
 		}
-		if err := attachRole(db, user.ID, "CLIENT"); err != nil {
+		if err := attachRole(db, user.ID, "BUILDER"); err != nil {
 			return nil, err
 		}
 	} else if err != nil {

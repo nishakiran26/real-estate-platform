@@ -210,7 +210,7 @@ const routes = [
   {
     path: '/client',
     component: () => import('@/layouts/DashboardLayout.vue'),
-    meta: { requiresAuth: true, roles: [ROLES.CLIENT, ROLES.ADMIN] },
+    meta: { requiresAuth: true, roles: [ROLES.OWNER, ROLES.BROKER, ROLES.BUILDER, ROLES.CLIENT, ROLES.ADMIN] },
     children: [
       {
         path: '',

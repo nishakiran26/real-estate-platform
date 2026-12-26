@@ -100,7 +100,9 @@ func prepareSchema(db *gorm.DB, cfg *config.Config) error {
 			return err
 		}
 	}
-	return nil
+	// Owners, brokers and builders have their own roles now; this runs even
+	// when seeding is off, so an existing database is moved over once.
+	return database.MigrateListerRoles(db)
 }
 
 // buildStorage selects the file storage provider named in the configuration.

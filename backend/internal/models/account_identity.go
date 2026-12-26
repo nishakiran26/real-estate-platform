@@ -22,9 +22,54 @@ const (
 const (
 	RoleCodeAdmin    = "ADMIN"
 	RoleCodeEmployee = "EMPLOYEE"
-	RoleCodeClient   = "CLIENT"
 	RoleCodeCustomer = "CUSTOMER"
+	// Owners, brokers and builders each have their own role. The role follows
+	// the listing account's profile type (OWNER, AGENT, BUILDER).
+	RoleCodeOwner   = "OWNER"
+	RoleCodeBroker  = "BROKER"
+	RoleCodeBuilder = "BUILDER"
+	// RoleCodeClient is the old shared role of all three. Accounts holding it
+	// are moved to their own role at startup; it is still understood so a
+	// session issued before the move keeps working until it is refreshed.
+	RoleCodeClient = "CLIENT"
 )
+
+// ListerRoleCodes are the roles that post property.
+var ListerRoleCodes = []string{RoleCodeOwner, RoleCodeBroker, RoleCodeBuilder}
+
+// IsListerRole reports whether code is a role that posts property, the old
+// shared CLIENT role included.
+func IsListerRole(code string) bool {
+	switch code {
+	case RoleCodeOwner, RoleCodeBroker, RoleCodeBuilder, RoleCodeClient:
+		return true
+	}
+	return false
+}
+
+// ListerRoleFor is the role for a listing profile type.
+func ListerRoleFor(p ProfileType) string {
+	switch p {
+	case ProfileAgent:
+		return RoleCodeBroker
+	case ProfileOwner:
+		return RoleCodeOwner
+	default:
+		return RoleCodeBuilder
+	}
+}
+
+// ProfileTypeForRole is the listing profile type for a lister role.
+func ProfileTypeForRole(code string) ProfileType {
+	switch code {
+	case RoleCodeBroker:
+		return ProfileAgent
+	case RoleCodeOwner:
+		return ProfileOwner
+	default:
+		return ProfileBuilder
+	}
+}
 
 // accountTypeOrder is the precedence used when an account holds more than one
 // type: the first one it holds is the one shown.
@@ -61,6 +106,10 @@ func AccountTypesFor(roles []string, profileType ProfileType) []AccountType {
 		AccountEmployee: has[RoleCodeEmployee],
 		AccountClient:   has[RoleCodeCustomer],
 	}
+	held[AccountOwner] = has[RoleCodeOwner]
+	held[AccountBroker] = has[RoleCodeBroker]
+	held[AccountBuilder] = has[RoleCodeBuilder]
+	// The old shared role: the profile type says which of the three it is.
 	if has[RoleCodeClient] {
 		switch profileType {
 		case ProfileAgent:

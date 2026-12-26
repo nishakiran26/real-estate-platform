@@ -23,8 +23,8 @@ func baseSignup(email, mobile, name string) map[string]any {
 }
 
 // Each self-declared intent must resolve to the right system role and, for
-// listing accounts, the right profile type. Builders, owners and agents share
-// the CLIENT role on purpose.
+// listing accounts, the right profile type. Owners, brokers and builders each have
+// their own role.
 func TestProfileTypeResolvesToRoleAndAccount(t *testing.T) {
 	env := setup(t)
 
@@ -37,9 +37,9 @@ func TestProfileTypeResolvesToRoleAndAccount(t *testing.T) {
 	}{
 		{"BUYER", "buyer.intent@example.com", "9800000201", "CUSTOMER", ""},
 		{"RENTER", "renter.intent@example.com", "9800000202", "CUSTOMER", ""},
-		{"OWNER", "owner.intent@example.com", "9800000203", "CLIENT", models.ProfileOwner},
-		{"BUILDER", "builder.intent@example.com", "9800000204", "CLIENT", models.ProfileBuilder},
-		{"AGENT", "agent.intent@example.com", "9800000205", "CLIENT", models.ProfileAgent},
+		{"OWNER", "owner.intent@example.com", "9800000203", "OWNER", models.ProfileOwner},
+		{"BUILDER", "builder.intent@example.com", "9800000204", "BUILDER", models.ProfileBuilder},
+		{"AGENT", "agent.intent@example.com", "9800000205", "BROKER", models.ProfileAgent},
 	}
 
 	for _, tc := range cases {
@@ -229,8 +229,8 @@ func TestCustomerCanBecomeAnOwnerOnTheSameAccount(t *testing.T) {
 	for _, role := range user.Roles {
 		codes[role.Code] = true
 	}
-	if !codes["CUSTOMER"] || !codes["CLIENT"] {
-		t.Fatalf("roles = %v, want both CUSTOMER and CLIENT", codes)
+	if !codes["CUSTOMER"] || !codes["OWNER"] {
+		t.Fatalf("roles = %v, want both CUSTOMER and OWNER", codes)
 	}
 
 	// A fresh sign-in carries the new role, and the builder portal now admits

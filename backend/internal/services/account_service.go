@@ -379,7 +379,8 @@ func (s *AccountService) LoginHistory(ctx context.Context, entries []models.Logi
 
 // EnableListingAccount gives an existing account the ability to post property.
 // This is what keeps a buyer who decides to rent out their flat on one login:
-// they gain the CLIENT role alongside CUSTOMER and a listing account record,
+// they gain the owner, broker or builder role alongside CUSTOMER and a listing
+// account record,
 // rather than registering a second time.
 //
 // The caller's current access token still carries the old role set, so the
@@ -416,7 +417,7 @@ func (s *AccountService) EnableListingAccount(
 		return nil, Internal("create listing account", err)
 	}
 
-	if err := s.grantRole(ctx, user, "CLIENT"); err != nil {
+	if err := s.grantRole(ctx, user, models.ListerRoleFor(client.ProfileType)); err != nil {
 		return nil, err
 	}
 

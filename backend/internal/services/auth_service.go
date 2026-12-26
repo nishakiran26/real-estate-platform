@@ -63,9 +63,9 @@ var selfServiceRoles = map[string]string{
 }
 
 // registration describes what a self-service signup resolves to: one system
-// role, and for listing accounts the kind of account it is. Builders, owners and
-// agents deliberately share the CLIENT role — they differ only in ProfileType,
-// so every ownership, lead and analytics path serves all three unchanged.
+// role, and for listing accounts the kind of account it is. Owners, brokers
+// (profile type AGENT) and builders each have their own role, matching the
+// listing account's profile type.
 type registration struct {
 	role        string
 	profileType models.ProfileType
@@ -76,9 +76,9 @@ type registration struct {
 var registrationIntents = map[string]registration{
 	"BUYER":   {role: "CUSTOMER", buys: true},
 	"RENTER":  {role: "CUSTOMER", rents: true},
-	"OWNER":   {role: "CLIENT", profileType: models.ProfileOwner},
-	"BUILDER": {role: "CLIENT", profileType: models.ProfileBuilder},
-	"AGENT":   {role: "CLIENT", profileType: models.ProfileAgent},
+	"OWNER":   {role: models.RoleCodeOwner, profileType: models.ProfileOwner},
+	"BUILDER": {role: models.RoleCodeBuilder, profileType: models.ProfileBuilder},
+	"AGENT":   {role: models.RoleCodeBroker, profileType: models.ProfileAgent},
 }
 
 // resolveRegistration turns what the caller said into a role and account shape,
@@ -113,7 +113,7 @@ func resolveRegistration(req dto.RegisterRequest) (registration, error) {
 	case "CUSTOMER":
 		return registration{role: "CUSTOMER", buys: true}, nil
 	case "CLIENT":
-		return registration{role: "CLIENT", profileType: models.ProfileBuilder}, nil
+		return registration{role: models.RoleCodeBuilder, profileType: models.ProfileBuilder}, nil
 	default:
 		return registration{}, Invalid("Tell us what you are looking to do")
 	}
@@ -165,7 +165,7 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest, met
 	// Anyone who lists property — builder, owner or agent — needs a listing
 	// account before they can post. An individual owner rarely has a company
 	// name, so their own name stands in.
-	if roleCode == "CLIENT" {
+	if models.IsListerRole(roleCode) {
 		company := strings.TrimSpace(req.CompanyName)
 		if company == "" {
 			company = user.FullName

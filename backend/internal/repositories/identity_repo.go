@@ -22,6 +22,9 @@ type IdentityRepository interface {
 	UsersWithoutAccountID(ctx context.Context) ([]uint, error)
 	FindByCode(ctx context.Context, code string) (*models.AccountID, error)
 
+	// SyncListerRole: see the function of the same name.
+	SyncListerRole(ctx context.Context, userID uint) (bool, error)
+
 	Modules(ctx context.Context, userID uint) ([]string, error)
 	SetModules(ctx context.Context, userID uint, modules []string) error
 }
@@ -29,6 +32,59 @@ type IdentityRepository interface {
 type identityRepo struct{ db *gorm.DB }
 
 func NewIdentityRepository(db *gorm.DB) IdentityRepository { return &identityRepo{db: db} }
+
+// SyncListerRole gives a user who posts property the one lister role that
+// matches their listing account's profile type (owner, broker or builder),
+// replacing the old shared CLIENT role and any other lister role. A user with
+// no lister role, or no listing account, is left as they are. It returns
+// whether anything changed.
+func SyncListerRole(db *gorm.DB, userID uint) (bool, error) {
+	var profile models.ProfileType
+	if err := db.Raw("SELECT profile_type FROM clients WHERE user_id = ? AND deleted_at IS NULL LIMIT 1", userID).
+		Scan(&profile).Error; err != nil {
+		return false, err
+	}
+	if profile == "" {
+		return false, nil
+	}
+	var held []models.Role
+	if err := db.Raw("SELECT r.* FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? AND r.deleted_at IS NULL", userID).Scan(&held).Error; err != nil {
+		return false, err
+	}
+	want := models.ListerRoleFor(profile)
+	var drop []uint
+	isLister, hasWant := false, false
+	for _, r := range held {
+		if !models.IsListerRole(r.Code) {
+			continue
+		}
+		isLister = true
+		if r.Code == want {
+			hasWant = true
+		} else {
+			drop = append(drop, r.ID)
+		}
+	}
+	if !isLister || (hasWant && len(drop) == 0) {
+		return false, nil
+	}
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if !hasWant {
+			var role models.Role
+			if err := tx.Where("code = ?", want).First(&role).Error; err != nil {
+				return err
+			}
+			if err := tx.Exec("INSERT IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)", userID, role.ID).Error; err != nil {
+				return err
+			}
+		}
+		if len(drop) > 0 {
+			return tx.Exec("DELETE FROM user_roles WHERE user_id = ? AND role_id IN ?", userID, drop).Error
+		}
+		return nil
+	})
+	return err == nil, err
+}
 
 // AccountTypesOf works out a user's account types from the database.
 func AccountTypesOf(db *gorm.DB, userID uint) ([]models.AccountType, error) {
@@ -43,6 +99,10 @@ func AccountTypesOf(db *gorm.DB, userID uint) ([]models.AccountType, error) {
 		return nil, err
 	}
 	return models.AccountTypesFor(roles, profile), nil
+}
+
+func (r *identityRepo) SyncListerRole(ctx context.Context, userID uint) (bool, error) {
+	return SyncListerRole(r.db.WithContext(ctx), userID)
 }
 
 func (r *identityRepo) AccountTypes(ctx context.Context, userID uint) ([]models.AccountType, error) {

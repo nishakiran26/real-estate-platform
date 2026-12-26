@@ -2,10 +2,18 @@
 
 export const ROLES = {
   ADMIN: 'ADMIN',
+  // Owners, brokers and builders each have their own role. CLIENT is the old
+  // shared one, still understood for a session signed in before the change.
+  OWNER: 'OWNER',
+  BROKER: 'BROKER',
+  BUILDER: 'BUILDER',
   CLIENT: 'CLIENT',
   CUSTOMER: 'CUSTOMER',
   EMPLOYEE: 'EMPLOYEE',
 }
+
+// The roles that post property and use the /client area.
+export const LISTER_ROLES = ['OWNER', 'BROKER', 'BUILDER', 'CLIENT']
 
 // The six kinds of NestSpace account. The server works out which one an
 // account is from its roles; these labels are only a fallback for a profile

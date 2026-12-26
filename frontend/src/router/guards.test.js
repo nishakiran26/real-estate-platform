@@ -32,7 +32,7 @@ function buildRouter() {
         path: '/client',
         name: 'client-dashboard',
         component: blank,
-        meta: { requiresAuth: true, roles: [ROLES.CLIENT, ROLES.ADMIN] },
+        meta: { requiresAuth: true, roles: [ROLES.OWNER, ROLES.BROKER, ROLES.BUILDER, ROLES.CLIENT, ROLES.ADMIN] },
       },
       {
         path: '/admin',
@@ -129,6 +129,19 @@ describe('router guards', () => {
     signIn([ROLES.CUSTOMER])
     await router.push('/client')
     expect(router.currentRoute.value.name).toBe('customer-dashboard')
+  })
+
+  it('lets owners, brokers and builders into the posting area, but not the console', async () => {
+    for (const role of [ROLES.OWNER, ROLES.BROKER, ROLES.BUILDER]) {
+      setActivePinia(createPinia())
+      localStorage.clear()
+      router = buildRouter()
+      signIn([role])
+      await router.push('/client')
+      expect(router.currentRoute.value.name).toBe('client-dashboard')
+      await router.push('/admin')
+      expect(router.currentRoute.value.name).toBe('client-dashboard')
+    }
   })
 
   it('keeps a builder out of the admin console', async () => {

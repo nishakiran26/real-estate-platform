@@ -57,9 +57,9 @@ describe('UserMenu', () => {
   // Each of the six account types shows its own label, its own ID and its own menu.
   const TYPES = [
     { roles: ['CUSTOMER'], type: 'CLIENT', label: 'Client Account', id: 'NS-CLI-000001', link: 'My shortlisted properties', account: '/customer-profile' },
-    { roles: ['CLIENT'], type: 'BROKER', label: 'Broker Account', id: 'NS-BRK-000001', link: 'Business profile', account: '/client-settings' },
-    { roles: ['CLIENT'], type: 'OWNER', label: 'Owner Account', id: 'NS-OWN-000001', link: 'My listings', account: '/client-settings' },
-    { roles: ['CLIENT'], type: 'BUILDER', label: 'Builder Account', id: 'NS-BLD-000001', link: 'My projects', account: '/client-settings' },
+    { roles: ['BROKER'], type: 'BROKER', label: 'Broker Account', id: 'NS-BRK-000001', link: 'Business profile', account: '/client-settings' },
+    { roles: ['OWNER'], type: 'OWNER', label: 'Owner Account', id: 'NS-OWN-000001', link: 'My listings', account: '/client-settings' },
+    { roles: ['BUILDER'], type: 'BUILDER', label: 'Builder Account', id: 'NS-BLD-000001', link: 'My projects', account: '/client-settings' },
     { roles: ['ADMIN'], type: 'ADMIN', label: 'Admin Account', id: 'NS-ADM-000001', link: 'Employees', account: '/admin-account' },
     { roles: ['EMPLOYEE'], type: 'EMPLOYEE', label: 'Employee Account', id: 'NS-EMP-000001', link: 'My work area', account: '/admin-account', modules: ['crm'] },
   ]
@@ -103,6 +103,16 @@ describe('UserMenu', () => {
     expect(wrapper.find('[data-test="copy-id"]').text()).toContain('Copied')
     // Copying does not close the menu.
     expect(wrapper.find('.menu').exists()).toBe(true)
+  })
+
+  it('tells owner, broker and builder roles apart even without a stored account type', async () => {
+    for (const [role, label] of [['OWNER', 'Owner Account'], ['BROKER', 'Broker Account'], ['BUILDER', 'Builder Account']]) {
+      const { wrapper } = setup([role])
+      await wrapper.find('button.avatar').trigger('click')
+      expect(wrapper.find('[data-test="account-label"]').text()).toBe(label)
+      expect(wrapper.find('a[href="/client-settings"]').exists()).toBe(true)
+      wrapper.unmount()
+    }
   })
 
   it('logs out and goes home', async () => {

@@ -337,6 +337,9 @@ func (s *AdminService) AssignRoles(ctx context.Context, userID, adminID uint, re
 			}
 		}
 	}
+	if err := s.matchListingAccount(ctx, target, req.RoleIDs); err != nil {
+		return err
+	}
 	if err := s.users.SetRoles(ctx, userID, req.RoleIDs); err != nil {
 		if errors.Is(err, repositories.ErrNotFound) {
 			return NotFound("User or role not found")
@@ -355,6 +358,54 @@ func (s *AdminService) AssignRoles(ctx context.Context, userID, adminID uint, re
 	return nil
 }
 
+// matchListingAccount keeps the listing account in step with an Owner, Broker
+// or Builder role being given: at most one of the three, and the listing
+// account's type follows it (one is opened if the person has none).
+func (s *AdminService) matchListingAccount(ctx context.Context, target *models.User, roleIDs []uint) error {
+	roles, err := s.users.ListRoles(ctx)
+	if err != nil {
+		return Internal("load roles", err)
+	}
+	codeOf := map[uint]string{}
+	for _, r := range roles {
+		codeOf[r.ID] = r.Code
+	}
+	lister := ""
+	for _, id := range roleIDs {
+		code := codeOf[id]
+		if code == models.RoleCodeClient {
+			return Invalid("The old Owner / Broker / Builder role is no longer used: choose Owner, Broker or Builder")
+		}
+		if models.IsListerRole(code) {
+			if lister != "" && lister != code {
+				return Invalid("Choose only one of Owner, Broker or Builder")
+			}
+			lister = code
+		}
+	}
+	if lister == "" {
+		return nil
+	}
+	want := models.ProfileTypeForRole(lister)
+	client, err := s.accounts.GetClientByUserID(ctx, target.ID)
+	if err != nil {
+		if !errors.Is(err, repositories.ErrNotFound) {
+			return Internal("load listing account", err)
+		}
+		return s.accounts.CreateClient(ctx, &models.Client{
+			UserID: target.ID, CompanyName: target.FullName, ContactEmail: target.Email.String(),
+			ContactPhone: target.Mobile, ProfileType: want, VerificationLevel: verificationFor(target),
+		})
+	}
+	if client.ProfileType != want {
+		client.ProfileType = want
+		if err := s.accounts.UpdateClient(ctx, client); err != nil {
+			return Internal("update listing account", err)
+		}
+	}
+	return nil
+}
+
 // ListRoles returns the role catalogue for the assignment UI.
 func (s *AdminService) ListRoles(ctx context.Context) ([]dto.RoleResponse, error) {
 	roles, err := s.users.ListRoles(ctx)
@@ -363,6 +414,9 @@ func (s *AdminService) ListRoles(ctx context.Context) ([]dto.RoleResponse, error
 	}
 	out := make([]dto.RoleResponse, 0, len(roles))
 	for _, r := range roles {
+		if r.Code == models.RoleCodeClient {
+			continue // replaced by Owner, Broker and Builder
+		}
 		out = append(out, dto.RoleResponse{ID: r.ID, Code: r.Code, Name: r.Name})
 	}
 	return out, nil

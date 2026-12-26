@@ -17,7 +17,10 @@ const (
 // Role codes recognised by the platform.
 const (
 	RoleAdmin    = "ADMIN"
-	RoleClient   = "CLIENT"
+	RoleClient   = "CLIENT" // the old shared role of owners, brokers and builders
+	RoleOwner    = "OWNER"
+	RoleBroker   = "BROKER"
+	RoleBuilder  = "BUILDER"
 	RoleCustomer = "CUSTOMER"
 	// RoleEmployee is a NestSpace team member created by an administrator, who
 	// may use only the admin modules assigned to them.

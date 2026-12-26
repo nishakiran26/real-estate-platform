@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { authApi, customerApi } from '@/services/api'
 import { configureAuth } from '@/services/http'
-import { ACCOUNT_LABELS, ADMIN_MODULE_HOME } from '@/utils/constants'
+import { ACCOUNT_LABELS, ADMIN_MODULE_HOME, LISTER_ROLES } from '@/utils/constants'
 import { rememberAccountOnDevice } from '@/composables/usePostProperty'
 
 const ACCESS_KEY = 'rera_access_token'
@@ -37,7 +37,8 @@ export const useAuthStore = defineStore('auth', {
       return this.roles.includes('ADMIN')
     },
     isClient() {
-      return this.roles.includes('CLIENT')
+      // Any account that posts property: owner, broker or builder.
+      return this.roles.some((r) => LISTER_ROLES.includes(r))
     },
     isCustomer() {
       return this.roles.includes('CUSTOMER')
@@ -54,6 +55,8 @@ export const useAuthStore = defineStore('auth', {
       if (state.user?.account_type) return state.user.account_type
       if (this.isAdmin) return 'ADMIN'
       if (this.roles.includes('EMPLOYEE')) return 'EMPLOYEE'
+      const lister = ['BUILDER', 'BROKER', 'OWNER'].find((r) => this.roles.includes(r))
+      if (lister) return lister
       if (this.isClient) return 'OWNER'
       return this.isAuthenticated ? 'CLIENT' : ''
     },

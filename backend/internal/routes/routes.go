@@ -185,7 +185,8 @@ func registerCustomer(v1 *echo.Group, h Handlers, d Deps) {
 // services, not by the route, so an administrator can use the same endpoints.
 func registerClient(v1 *echo.Group, h Handlers, d Deps) {
 	g := v1.Group("/client", d.Auth.Require,
-		d.Auth.RequireRole(middleware.RoleClient, middleware.RoleAdmin))
+		d.Auth.RequireRole(middleware.RoleOwner, middleware.RoleBroker, middleware.RoleBuilder,
+			middleware.RoleClient, middleware.RoleAdmin))
 
 	g.GET("/dashboard", h.Client.Dashboard)
 	g.GET("/profile", h.Client.GetProfile)

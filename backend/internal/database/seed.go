@@ -6,6 +6,7 @@ import (
 
 	"github.com/rera/property-platform/backend/internal/config"
 	"github.com/rera/property-platform/backend/internal/models"
+	"github.com/rera/property-platform/backend/internal/repositories"
 	"github.com/rera/property-platform/backend/pkg/auth"
 	"github.com/rera/property-platform/backend/pkg/utils"
 	"gorm.io/gorm"
@@ -23,6 +24,9 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 		return err
 	}
 	if err := seedAdmin(db, cfg); err != nil {
+		return err
+	}
+	if err := MigrateListerRoles(db); err != nil {
 		return err
 	}
 	if err := seedAmenities(db); err != nil {
@@ -44,10 +48,42 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 	return seedBanners(db)
 }
 
+// MigrateListerRoles moves every account that still has the old shared CLIENT
+// role to its own Owner, Broker or Builder role, from its listing account's
+// profile type. Accounts, listings and leads are untouched; only the role
+// link changes. Safe to run on every start.
+func MigrateListerRoles(db *gorm.DB) error {
+	if err := seedRoles(db); err != nil {
+		return err
+	}
+	var ids []uint
+	if err := db.Raw(`SELECT DISTINCT ur.user_id FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		WHERE r.code = 'CLIENT'`).Scan(&ids).Error; err != nil {
+		return fmt.Errorf("find old lister accounts: %w", err)
+	}
+	for _, id := range ids {
+		// An old account with no listing record was a builder by default.
+		if err := db.Exec(`INSERT IGNORE INTO clients (user_id, company_name, profile_type, created_at, updated_at)
+			SELECT u.id, u.full_name, 'BUILDER', NOW(), NOW() FROM users u
+			WHERE u.id = ? AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.user_id = u.id)`, id).Error; err != nil {
+			return fmt.Errorf("listing account for user %d: %w", id, err)
+		}
+		if _, err := repositories.SyncListerRole(db, id); err != nil {
+			return fmt.Errorf("move user %d to own role: %w", id, err)
+		}
+	}
+	return nil
+}
+
 func seedRoles(db *gorm.DB) error {
 	roles := []models.Role{
 		{Code: "ADMIN", Name: "Administrator", Description: "Full access to the platform"},
-		{Code: "CLIENT", Name: "Owner / Broker / Builder", Description: "Posts and manages their own listings and leads"},
+		{Code: "OWNER", Name: "Owner", Description: "Property owner; posts and manages their own listings and leads"},
+		{Code: "BROKER", Name: "Broker", Description: "Broker or agent; posts and manages listings and leads"},
+		{Code: "BUILDER", Name: "Builder", Description: "Builder or developer; posts and manages projects and leads"},
+		// The old shared role of owners, brokers and builders. Its accounts
+		// are moved to their own role at startup (MigrateListerRoles).
+		{Code: "CLIENT", Name: "Owner / Broker / Builder (old)", Description: "No longer assigned: replaced by Owner, Broker and Builder"},
 		{Code: "CUSTOMER", Name: "Client", Description: "Searches, shortlists properties and sends enquiries"},
 		{Code: "EMPLOYEE", Name: "Employee", Description: "NestSpace team member; uses only the admin modules assigned by an administrator"},
 	}

@@ -53,6 +53,7 @@ type SiteService struct {
 	media    repositories.MediaRepository
 	engage   repositories.EngagementRepository
 	users    repositories.UserRepository
+	ids      repositories.IdentityRepository
 	accounts repositories.AccountRepository
 	auth     *AuthService
 	store    storage.Storage
@@ -614,6 +615,9 @@ func (s *SiteService) LaunchStats(ctx context.Context) (*dto.LaunchStats, error)
 
 // --- Poster type -----------------------------------------------------------------
 
+// SetIdentity lets a poster-type change update the account's role and IDs.
+func (s *SiteService) SetIdentity(ids repositories.IdentityRepository) { s.ids = ids }
+
 // SetPosterType lets an administrator verify, or correct, whether a listing
 // account is an owner or a broker. The public listing label follows it.
 func (s *SiteService) SetPosterType(ctx context.Context, clientID, adminID uint, req dto.SetPosterTypeRequest) (*dto.ClientResponse, error) {
@@ -628,6 +632,16 @@ func (s *SiteService) SetPosterType(ctx context.Context, clientID, adminID uint,
 	client.PosterTypeVerified = req.Verified
 	if err := s.accounts.UpdateClient(ctx, client); err != nil {
 		return nil, Internal("update listing account", err)
+	}
+	// The role follows the type: an owner corrected to broker becomes a
+	// Broker account, and gets a broker ID (the owner ID stays on record).
+	if s.ids != nil {
+		if _, err := s.ids.SyncListerRole(ctx, client.UserID); err != nil {
+			return nil, Internal("update role", err)
+		}
+		if _, err := s.ids.EnsureAccountIDs(ctx, client.UserID); err != nil {
+			return nil, Internal("issue NestSpace ID", err)
+		}
 	}
 	logger.Log.Info("poster type set", "client_id", clientID, "admin_id", adminID,
 		"profile_type", req.ProfileType, "verified", req.Verified)

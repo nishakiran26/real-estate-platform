@@ -98,6 +98,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	siteService := services.NewSiteService(siteRepo, propertyRepo, mediaRepo, engagementRepo,
 		userRepo, accountRepo, authService, store, notifier, cfg)
 	// WhatsApp actions use the central NestSpace number from the settings.
+	siteService.SetIdentity(repositories.NewIdentityRepository(db))
 	engagementService.SetCentralWhatsApp(siteService.CentralWhatsApp)
 	engagementService.SetCRM(crmService)
 	visitService.SetCRM(crmService)
