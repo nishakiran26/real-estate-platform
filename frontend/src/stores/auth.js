@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { authApi, customerApi } from '@/services/api'
 import { configureAuth } from '@/services/http'
+import { rememberAccountOnDevice } from '@/composables/usePostProperty'
 
 const ACCESS_KEY = 'rera_access_token'
 const REFRESH_KEY = 'rera_refresh_token'
@@ -75,6 +76,7 @@ export const useAuthStore = defineStore('auth', {
 
     persist(tokens, user) {
       if (tokens) {
+        rememberAccountOnDevice()
         this.accessToken = tokens.access_token
         this.refreshToken = tokens.refresh_token
         localStorage.setItem(ACCESS_KEY, tokens.access_token)

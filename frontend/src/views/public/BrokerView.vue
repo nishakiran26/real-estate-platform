@@ -1,4 +1,5 @@
 <script setup>
+import { hasAccountOnDevice } from '@/composables/usePostProperty'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EnquiryForm from '@/components/feedback/EnquiryForm.vue'
@@ -30,7 +31,10 @@ const busy = ref(false)
 async function start() {
   const target = router.resolve({ name: 'client-property-new' }).fullPath
   if (!auth.isAuthenticated) {
-    router.push({ name: 'register', query: { type: 'AGENT', redirect: target } })
+    // A returning visitor logs in; a new one creates an account.
+    router.push(hasAccountOnDevice()
+      ? { name: 'login', query: { redirect: target } }
+      : { name: 'register', query: { type: 'AGENT', redirect: target } })
     return
   }
   if (!auth.isClient && !auth.isAdmin) {

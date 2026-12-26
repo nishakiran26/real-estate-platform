@@ -72,6 +72,13 @@ const routes = [
         meta: { title: 'New projects', project: true },
       },
       {
+        // "+ Post Property FREE" lands here after sign-in, then on the form.
+        path: 'post-property',
+        name: 'post-property',
+        component: () => import('@/views/client/PostPropertyStart.vue'),
+        meta: { title: 'Post your property free', requiresAuth: true },
+      },
+      {
         path: 'sell',
         name: 'sell',
         component: () => import('@/views/public/SellView.vue'),

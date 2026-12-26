@@ -7,6 +7,12 @@ import HeroSearch from '@/components/property/HeroSearch.vue'
 import PropertyGrid from '@/components/property/PropertyGrid.vue'
 import EnquiryPopup from '@/components/feedback/EnquiryPopup.vue'
 import { APP_NAME } from '@/utils/site'
+import { usePostProperty } from '@/composables/usePostProperty'
+
+const { startPosting } = usePostProperty()
+
+// Who can post free: everyone.
+const POSTERS = ['Owners', 'Customers', 'Brokers', 'Builders']
 
 const store = usePropertyStore()
 const { setMeta } = useSeo()
@@ -67,13 +73,30 @@ onMounted(async () => {
     <section class="hero">
       <div class="container hero-inner">
         <p class="eyebrow">Now live in Pune · Mumbai &amp; Bengaluru coming soon</p>
-        <h1 class="display">
-          Buy, rent or sell your home<br />
-          with listings you can trust.
-        </h1>
+        <h1 class="display">Find Your Dream Home – Buy with 0% Brokerage</h1>
+
+        <!-- Buying through NestSpace is brokerage-free; Broker and Rent may
+             carry a brokerage charge, marked * and kept apart from Buy. -->
+        <div class="hero-options" role="navigation" aria-label="What are you looking for?">
+          <RouterLink class="opt opt-buy" :to="{ name: 'properties' }">
+            <span class="opt-name">Buy</span>
+            <span class="opt-tag">0% Brokerage</span>
+          </RouterLink>
+          <span class="opt-divider" aria-hidden="true"></span>
+          <div class="opt-group">
+            <RouterLink class="opt" :to="{ name: 'broker' }">
+              <span class="opt-name">Broker<span class="star">*</span></span>
+            </RouterLink>
+            <RouterLink class="opt" :to="{ name: 'rent' }">
+              <span class="opt-name">Rent<span class="star">*</span></span>
+            </RouterLink>
+          </div>
+        </div>
+        <p class="footnote"><span class="star">*</span> Brokerage charges may apply.</p>
+
         <p class="lede">
-          Every listing on {{ APP_NAME }} is checked by our team before it is published. New
-          projects show their RERA registration, and owners and brokers post free.
+          Every listing on {{ APP_NAME }} is checked by our team before it is published, and new
+          projects show their RERA registration.
         </p>
 
         <HeroSearch class="hero-search-wrap" />
@@ -118,18 +141,22 @@ onMounted(async () => {
 
     <section class="section-tight">
       <div class="container">
-        <div class="post-cta card">
-          <div>
-            <span class="badge badge-featured">FREE</span>
-            <h3>Post your property free</h3>
-            <p class="small muted mb-0">
-              Owners and brokers can list flats, villas and bungalows for sale or rent at no cost.
-              Our team reviews each post before it goes live.
+        <div class="free-post">
+          <div class="free-copy">
+            <span class="free-badge">100% FREE</span>
+            <h2>Post Your Property – 100% FREE for Everyone!</h2>
+            <p class="who">
+              <template v-for="(who, i) in POSTERS" :key="who">
+                <span v-if="i" class="sep" aria-hidden="true">|</span>
+                <span>{{ who }}</span>
+              </template>
             </p>
           </div>
-          <div class="row-wrap">
-            <RouterLink class="btn btn-accent" :to="{ name: 'sell' }">Sell / rent out</RouterLink>
-            <RouterLink class="btn btn-outline" :to="{ name: 'broker' }">I am a broker</RouterLink>
+          <div class="free-action">
+            <button type="button" class="btn btn-accent btn-lg post-free-btn" @click="startPosting()">
+              + Post Property FREE
+            </button>
+            <p class="free-note">No registration fees. No listing charges.</p>
           </div>
         </div>
       </div>
@@ -326,6 +353,46 @@ onMounted(async () => {
   border-left: 4px solid var(--accent-600);
 }
 .post-cta h3 { margin: 6px 0 4px; }
+
+/* Buy (0% brokerage) stands apart from Broker* and Rent*. */
+.hero-options { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 6px; }
+.opt {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 20px; border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.3);
+  color: var(--white); font-weight: 700; font-size: 1rem;
+  transition: all var(--transition);
+}
+.opt:hover { background: rgba(255, 255, 255, 0.22); color: var(--white); }
+.opt-buy { background: var(--white); border-color: var(--white); color: var(--brand-800); padding: 11px 22px; }
+.opt-buy:hover { background: var(--brand-50); color: var(--brand-800); }
+.opt-tag {
+  padding: 3px 10px; border-radius: var(--radius-full);
+  background: var(--success-600); color: var(--white);
+  font-size: 0.78rem; font-weight: 800; letter-spacing: 0.02em;
+}
+.opt-divider { width: 1px; height: 30px; background: rgba(255, 255, 255, 0.35); }
+.opt-group { display: flex; gap: 10px; flex-wrap: wrap; }
+.star { color: #ffcf70; font-weight: 800; }
+.footnote { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin: 0 0 14px; }
+
+/* Free posting, open to everyone. */
+.free-post {
+  display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap;
+  padding: 26px 28px; border-radius: var(--radius-lg);
+  background: linear-gradient(120deg, var(--brand-800) 0%, var(--brand-600, var(--brand-700, var(--brand-800))) 100%);
+  color: var(--white); box-shadow: var(--shadow-lg);
+}
+.free-copy h2 { color: var(--white); margin: 8px 0 6px; font-size: clamp(1.25rem, 2.6vw, 1.7rem); }
+.free-badge {
+  display: inline-block; padding: 4px 12px; border-radius: var(--radius-full);
+  background: var(--accent-600); color: var(--white); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em;
+}
+.who { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; font-weight: 600; color: rgba(255, 255, 255, 0.9); }
+.who .sep { color: rgba(255, 255, 255, 0.45); }
+.free-action { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.post-free-btn { font-size: 1.05rem; padding: 14px 28px; white-space: nowrap; }
+.free-note { margin: 0; font-size: 0.82rem; color: rgba(255, 255, 255, 0.85); }
 .city-tile.upcoming { opacity: 0.7; cursor: default; }
 .city-tile .badge { align-self: flex-start; margin-bottom: 4px; }
 .hero {
@@ -423,5 +490,12 @@ onMounted(async () => {
 
 @media (max-width: 640px) {
   .hero { padding: 36px 0 30px; }
+  .opt-divider { display: none; }
+  .hero-options { gap: 10px; }
+  .opt { padding: 9px 16px; font-size: 0.95rem; }
+  .free-post { padding: 22px 18px; text-align: center; justify-content: center; }
+  .who { justify-content: center; }
+  .free-action { width: 100%; }
+  .post-free-btn { width: 100%; }
 }
 </style>

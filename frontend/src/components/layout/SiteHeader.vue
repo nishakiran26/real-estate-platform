@@ -23,7 +23,7 @@ const NAV = [
   { label: 'Home', to: { name: 'home' }, exact: true },
   { label: 'Buy', to: { name: 'properties' } },
   { label: 'Rent', to: { name: 'rent' } },
-  { label: 'Sell Property', to: { name: 'sell' } },
+  { label: 'Sell', to: { name: 'sell' } },
   { label: 'Broker', to: { name: 'broker' } },
   { label: 'Projects', to: { name: 'projects' } },
   { label: 'Career', to: { name: 'careers' } },

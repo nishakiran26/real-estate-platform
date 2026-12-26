@@ -1,4 +1,5 @@
 <script setup>
+import { hasAccountOnDevice } from '@/composables/usePostProperty'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -31,7 +32,10 @@ async function post(purpose) {
   const target = router.resolve({ name: 'client-property-new', query: { purpose } }).fullPath
 
   if (!auth.isAuthenticated) {
-    router.push({ name: 'register', query: { type: 'OWNER', redirect: target } })
+    // A returning visitor logs in; a new one creates an account.
+    router.push(hasAccountOnDevice()
+      ? { name: 'login', query: { redirect: target } }
+      : { name: 'register', query: { type: 'OWNER', redirect: target } })
     return
   }
 

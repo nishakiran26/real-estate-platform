@@ -41,6 +41,12 @@ const PROFILES = [
     hint: 'Post properties for rent or sale free on behalf of owners',
     listing: true,
   },
+  {
+    value: 'BUILDER',
+    label: 'I am a builder / developer',
+    hint: 'Post your flats for sale or rent free',
+    listing: true,
+  },
 ]
 
 // ?type=OWNER from the Sell page, ?type=AGENT from the Broker page.
@@ -129,7 +135,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
     <h1>Create your account</h1>
     <p class="muted small">
       Already registered?
-      <RouterLink :to="{ name: 'login' }">Log in</RouterLink>
+      <RouterLink :to="{ name: 'login', query: route.query.redirect ? { redirect: route.query.redirect } : {} }">Log in</RouterLink>
     </p>
 
     <div class="field intent-block">
@@ -182,7 +188,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
 
       <label v-if="isListingAccount" class="field">
         <span class="label">
-          {{ form.profile_type === "OWNER" ? "Your name or company (optional)" : "Firm or agency name (optional)" }}
+          {{ form.profile_type === "OWNER" ? "Your name or company (optional)" : form.profile_type === "BUILDER" ? "Company name (optional)" : "Firm or agency name (optional)" }}
         </span>
         <input
           v-model="form.company_name"
