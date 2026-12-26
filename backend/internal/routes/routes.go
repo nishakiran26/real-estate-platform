@@ -73,6 +73,8 @@ func registerAuth(v1 *echo.Group, h Handlers, d Deps, authLimit, otpLimit echo.M
 	secured.POST("/logout", h.Auth.Logout)
 	secured.POST("/change-password", h.Auth.ChangePassword)
 	secured.GET("/me", h.Auth.Me)
+	// Name and contact details, for every kind of account.
+	secured.PUT("/profile", h.Customer.UpdateProfile)
 	secured.GET("/login-history", h.Auth.LoginHistory)
 }
 
@@ -227,100 +229,112 @@ func registerClient(v1 *echo.Group, h Handlers, d Deps) {
 
 // registerAdmin mounts the administrator console.
 func registerAdmin(v1 *echo.Group, h Handlers, d Deps) {
-	g := v1.Group("/admin", d.Auth.Require, d.Auth.RequireRole(middleware.RoleAdmin))
+	// Administrators and employees enter; each route then names the module it
+	// belongs to. An administrator has every module, an employee only the ones
+	// an administrator assigned, checked against the database on each request.
+	// Employees, roles, settings and the audit log are for administrators only.
+	g := v1.Group("/admin", d.Auth.Require, d.Auth.RequireRole(middleware.RoleAdmin, middleware.RoleEmployee))
+	adminOnly := d.Auth.RequireRole(middleware.RoleAdmin)
+	mod := d.Auth.RequireModule
 
-	g.GET("/dashboard", h.Admin.Dashboard)
-	g.GET("/analytics", h.Admin.Analytics)
-	g.GET("/audit-logs", h.Admin.ListAuditLogs)
+	g.GET("/dashboard", h.Admin.Dashboard, mod("dashboard"))
+	g.GET("/analytics", h.Admin.Analytics, mod("dashboard"))
+	g.GET("/audit-logs", h.Admin.ListAuditLogs, adminOnly)
 
-	g.GET("/properties", h.Admin.ListProperties)
-	g.GET("/properties/:id", h.Admin.GetProperty)
-	g.GET("/properties/:id/status-history", h.Admin.PropertyStatusHistory)
-	g.PUT("/properties/:id/review", h.Admin.StartReview)
-	g.PUT("/properties/:id/approve", h.Admin.ApproveProperty)
-	g.PUT("/properties/:id/reject", h.Admin.RejectProperty)
-	g.GET("/property-revisions", h.Admin.ListPendingRevisions)
-	g.PUT("/properties/:id/revision/approve", h.Admin.ApproveRevision)
-	g.PUT("/properties/:id/revision/reject", h.Admin.RejectRevision)
-	g.PUT("/properties/:id/rera", h.Admin.VerifyRERA)
-	g.PUT("/properties/:id/featured", h.Admin.SetFeatured)
+	g.GET("/properties", h.Admin.ListProperties, mod("properties"))
+	g.GET("/properties/:id", h.Admin.GetProperty, mod("properties"))
+	g.GET("/properties/:id/status-history", h.Admin.PropertyStatusHistory, mod("properties"))
+	g.PUT("/properties/:id/review", h.Admin.StartReview, mod("properties"))
+	g.PUT("/properties/:id/approve", h.Admin.ApproveProperty, mod("properties"))
+	g.PUT("/properties/:id/reject", h.Admin.RejectProperty, mod("properties"))
+	g.GET("/property-revisions", h.Admin.ListPendingRevisions, mod("properties"))
+	g.PUT("/properties/:id/revision/approve", h.Admin.ApproveRevision, mod("properties"))
+	g.PUT("/properties/:id/revision/reject", h.Admin.RejectRevision, mod("properties"))
+	g.PUT("/properties/:id/rera", h.Admin.VerifyRERA, mod("properties"))
+	g.PUT("/properties/:id/featured", h.Admin.SetFeatured, mod("properties"))
 
-	g.GET("/users", h.Admin.ListUsers)
-	g.GET("/customers", h.Admin.ListCustomers)
-	g.GET("/clients", h.Admin.ListClients)
-	g.PUT("/users/:id/status", h.Admin.UpdateUserStatus)
-	g.PUT("/users/:id/roles", h.Admin.AssignRoles)
-	g.GET("/roles", h.Admin.ListRoles)
+	g.GET("/users", h.Admin.ListUsers, mod("users"))
+	g.GET("/customers", h.Admin.ListCustomers, mod("users"))
+	g.GET("/clients", h.Admin.ListClients, mod("users"))
+	g.PUT("/users/:id/status", h.Admin.UpdateUserStatus, mod("users"))
+	g.PUT("/users/:id/roles", h.Admin.AssignRoles, adminOnly)
+	g.GET("/roles", h.Admin.ListRoles, adminOnly)
+	// The NestSpace team: only an administrator creates employees and decides
+	// which modules each may use.
+	g.GET("/modules", h.Admin.ListAdminModules, adminOnly)
+	g.GET("/employees", h.Admin.ListEmployees, adminOnly)
+	g.POST("/employees", h.Admin.CreateEmployee, adminOnly)
+	g.PUT("/employees/:id/modules", h.Admin.SetEmployeeModules, adminOnly)
 
-	g.GET("/inquiries", h.Admin.ListInquiries)
+	g.GET("/inquiries", h.Admin.ListInquiries, mod("enquiries"))
 	// Every enquiry reaches the administrators first; they follow it up and
 	// decide whether to pass it on to the lister.
-	g.PUT("/inquiries/:id/status", h.Site.UpdateInquiryStatus)
-	g.PUT("/inquiries/:id/share", h.Site.ShareInquiry)
+	g.PUT("/inquiries/:id/status", h.Site.UpdateInquiryStatus, mod("enquiries"))
+	g.PUT("/inquiries/:id/share", h.Site.ShareInquiry, mod("enquiries"))
 
-	g.GET("/launch-stats", h.Site.LaunchStats)
-	g.PUT("/settings", h.Site.UpdateSettings)
-	g.GET("/brochure-requests", h.Site.BrochureRequests)
-	g.GET("/jobs", h.Site.AllJobs)
-	g.POST("/jobs", h.Site.CreateJob)
-	g.PUT("/jobs/:id", h.Site.UpdateJob)
-	g.DELETE("/jobs/:id", h.Site.DeleteJob)
-	g.GET("/job-applications", h.Site.Applications)
-	g.PUT("/job-applications/:id", h.Site.UpdateApplication)
-	g.GET("/job-applications/:id/resume", h.Site.Resume)
-	g.PUT("/clients/:id/poster-type", h.Site.SetPosterType)
+	g.GET("/launch-stats", h.Site.LaunchStats, mod("dashboard"))
+	g.PUT("/settings", h.Site.UpdateSettings, adminOnly)
+	g.GET("/brochure-requests", h.Site.BrochureRequests, mod("enquiries"))
+	g.GET("/jobs", h.Site.AllJobs, mod("careers"))
+	g.POST("/jobs", h.Site.CreateJob, mod("careers"))
+	g.PUT("/jobs/:id", h.Site.UpdateJob, mod("careers"))
+	g.DELETE("/jobs/:id", h.Site.DeleteJob, mod("careers"))
+	g.GET("/job-applications", h.Site.Applications, mod("careers"))
+	g.PUT("/job-applications/:id", h.Site.UpdateApplication, mod("careers"))
+	g.GET("/job-applications/:id/resume", h.Site.Resume, mod("careers"))
+	g.PUT("/clients/:id/poster-type", h.Site.SetPosterType, mod("users"))
 
 	// The CRM: every enquiry and contact attempt, one profile per customer.
 	crm := g.Group("/crm")
-	crm.GET("/summary", h.CRM.Summary)
-	crm.GET("/options", h.CRM.Options)
-	crm.GET("/enquiries", h.CRM.Enquiries)
-	crm.PUT("/enquiries/seen", h.CRM.MarkSeen)
-	crm.GET("/leads", h.CRM.Leads)
-	crm.POST("/leads", h.CRM.CreateLead)
-	crm.GET("/leads/:id", h.CRM.Lead)
-	crm.PUT("/leads/:id", h.CRM.UpdateLead)
-	crm.POST("/leads/:id/notes", h.CRM.AddNote)
-	crm.GET("/sheets", h.CRM.SheetStatus)
-	crm.POST("/sheets/sync", h.CRM.SyncSheets)
+	crm.GET("/summary", h.CRM.Summary, mod("crm"))
+	crm.GET("/options", h.CRM.Options, mod("crm"))
+	crm.GET("/enquiries", h.CRM.Enquiries, mod("crm"))
+	crm.PUT("/enquiries/seen", h.CRM.MarkSeen, mod("crm"))
+	crm.GET("/leads", h.CRM.Leads, mod("crm"))
+	crm.POST("/leads", h.CRM.CreateLead, mod("crm"))
+	crm.GET("/leads/:id", h.CRM.Lead, mod("crm"))
+	crm.PUT("/leads/:id", h.CRM.UpdateLead, mod("crm"))
+	crm.POST("/leads/:id/notes", h.CRM.AddNote, mod("crm"))
+	crm.GET("/sheets", h.CRM.SheetStatus, mod("crm"))
+	crm.POST("/sheets/sync", h.CRM.SyncSheets, mod("crm"))
 
 	// Moderation: once anyone can post a flat, some listings are wrong or
 	// dishonest, and someone has to answer for them.
-	g.GET("/reports", h.Admin.ListReports)
-	g.PUT("/reports/:id", h.Admin.ResolveReport)
+	g.GET("/reports", h.Admin.ListReports, mod("moderation"))
+	g.PUT("/reports/:id", h.Admin.ResolveReport, mod("moderation"))
 	// The sweep also runs on a timer; this is how an administrator runs it now
 	// and sees what it did.
-	g.POST("/listings/sweep-expiry", h.Admin.SweepExpiredListings)
+	g.POST("/listings/sweep-expiry", h.Admin.SweepExpiredListings, mod("moderation"))
 
 	// Trust and coverage: an administrator records the outcome of a check made
 	// elsewhere, and can post for an owner who is not at a keyboard.
-	g.PUT("/clients/:id/verification", h.Admin.SetClientVerification)
-	g.POST("/clients/:id/properties", h.Admin.CreatePropertyForClient)
+	g.PUT("/clients/:id/verification", h.Admin.SetClientVerification, mod("users"))
+	g.POST("/clients/:id/properties", h.Admin.CreatePropertyForClient, mod("properties"))
 
-	g.POST("/cities", h.Admin.CreateCity)
-	g.PUT("/cities/:id", h.Admin.UpdateCity)
-	g.DELETE("/cities/:id", h.Admin.DeleteCity)
+	g.POST("/cities", h.Admin.CreateCity, mod("locations"))
+	g.PUT("/cities/:id", h.Admin.UpdateCity, mod("locations"))
+	g.DELETE("/cities/:id", h.Admin.DeleteCity, mod("locations"))
 
-	g.POST("/localities", h.Admin.CreateLocality)
-	g.PUT("/localities/:id", h.Admin.UpdateLocality)
-	g.DELETE("/localities/:id", h.Admin.DeleteLocality)
+	g.POST("/localities", h.Admin.CreateLocality, mod("locations"))
+	g.PUT("/localities/:id", h.Admin.UpdateLocality, mod("locations"))
+	g.DELETE("/localities/:id", h.Admin.DeleteLocality, mod("locations"))
 
-	g.POST("/amenities", h.Admin.CreateAmenity)
-	g.PUT("/amenities/:id", h.Admin.UpdateAmenity)
-	g.DELETE("/amenities/:id", h.Admin.DeleteAmenity)
+	g.POST("/amenities", h.Admin.CreateAmenity, mod("locations"))
+	g.PUT("/amenities/:id", h.Admin.UpdateAmenity, mod("locations"))
+	g.DELETE("/amenities/:id", h.Admin.DeleteAmenity, mod("locations"))
 
-	g.GET("/banners", h.Admin.ListBanners)
-	g.POST("/banners", h.Admin.CreateBanner)
-	g.PUT("/banners/:id", h.Admin.UpdateBanner)
-	g.DELETE("/banners/:id", h.Admin.DeleteBanner)
+	g.GET("/banners", h.Admin.ListBanners, mod("content"))
+	g.POST("/banners", h.Admin.CreateBanner, mod("content"))
+	g.PUT("/banners/:id", h.Admin.UpdateBanner, mod("content"))
+	g.DELETE("/banners/:id", h.Admin.DeleteBanner, mod("content"))
 
-	g.GET("/featured", h.Admin.ListFeatured)
-	g.POST("/featured", h.Admin.AddFeatured)
-	g.DELETE("/featured/:id", h.Admin.RemoveFeatured)
+	g.GET("/featured", h.Admin.ListFeatured, mod("content"))
+	g.POST("/featured", h.Admin.AddFeatured, mod("content"))
+	g.DELETE("/featured/:id", h.Admin.RemoveFeatured, mod("content"))
 
-	g.GET("/pages", h.Admin.ListPages)
-	g.POST("/pages", h.Admin.SavePage)
-	g.DELETE("/pages/:id", h.Admin.DeletePage)
+	g.GET("/pages", h.Admin.ListPages, mod("content"))
+	g.POST("/pages", h.Admin.SavePage, mod("content"))
+	g.DELETE("/pages/:id", h.Admin.DeletePage, mod("content"))
 
-	g.POST("/uploads", h.Admin.UploadAsset)
+	g.POST("/uploads", h.Admin.UploadAsset, mod("content"))
 }

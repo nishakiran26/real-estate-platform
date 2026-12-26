@@ -9,10 +9,11 @@ vi.mock('@/services/http', () => ({ configureAuth: vi.fn() }))
 vi.mock('@/services/api', () => ({ authApi: {}, customerApi: {} }))
 
 const Stub = { template: '<div />' }
-const NAMES = ['home', 'client-settings', 'client-dashboard', 'client-profile', 'admin-dashboard',
-  'customer-profile', 'customer-dashboard', 'customer-saved']
+const NAMES = ['home', 'client-settings', 'client-dashboard', 'client-profile', 'client-properties',
+  'client-property-new', 'client-leads', 'admin-dashboard', 'admin-account', 'admin-employees', 'admin-users',
+  'admin-crm', 'customer-profile', 'customer-dashboard', 'customer-saved', 'customer-preferences']
 
-function setup(roles) {
+function setup(roles, extra = {}) {
   setActivePinia(createPinia())
   const router = createRouter({
     history: createMemoryHistory(),
@@ -20,7 +21,7 @@ function setup(roles) {
   })
   const auth = useAuthStore()
   auth.accessToken = 'token'
-  auth.user = { full_name: 'Asha Patil', email: 'asha@example.com', roles: roles.map((code) => ({ code })) }
+  auth.user = { full_name: 'Asha Patil', email: 'asha@example.com', roles: roles.map((code) => ({ code })), ...extra }
   auth.logout = vi.fn(async () => {})
   const wrapper = mount(UserMenu, { attachTo: document.body, global: { plugins: [router] } })
   return { wrapper, router, auth }
@@ -51,6 +52,57 @@ describe('UserMenu', () => {
     expect(wrapper.find('a[href="/customer-profile"]').text()).toContain('Account details')
     // Buyers have no inquiries page.
     expect(wrapper.find('.menu').text()).not.toContain('My inquiries')
+  })
+
+  // Each of the six account types shows its own label, its own ID and its own menu.
+  const TYPES = [
+    { roles: ['CUSTOMER'], type: 'CLIENT', label: 'Client Account', id: 'NS-CLI-000001', link: 'My shortlisted properties', account: '/customer-profile' },
+    { roles: ['CLIENT'], type: 'BROKER', label: 'Broker Account', id: 'NS-BRK-000001', link: 'Business profile', account: '/client-settings' },
+    { roles: ['CLIENT'], type: 'OWNER', label: 'Owner Account', id: 'NS-OWN-000001', link: 'My listings', account: '/client-settings' },
+    { roles: ['CLIENT'], type: 'BUILDER', label: 'Builder Account', id: 'NS-BLD-000001', link: 'My projects', account: '/client-settings' },
+    { roles: ['ADMIN'], type: 'ADMIN', label: 'Admin Account', id: 'NS-ADM-000001', link: 'Employees', account: '/admin-account' },
+    { roles: ['EMPLOYEE'], type: 'EMPLOYEE', label: 'Employee Account', id: 'NS-EMP-000001', link: 'My work area', account: '/admin-account', modules: ['crm'] },
+  ]
+  for (const c of TYPES) {
+    it(`shows a ${c.label} with its ID and menu`, async () => {
+      const { wrapper } = setup(c.roles, {
+        account_type: c.type, account_label: c.label, nestspace_id: c.id, modules: c.modules,
+        account_types: [{ type: c.type, label: c.label, nestspace_id: c.id }],
+      })
+      await wrapper.find('button.avatar').trigger('click')
+      expect(wrapper.find('[data-test="account-label"]').text()).toBe(c.label)
+      expect(wrapper.find('[data-test="nestspace-id"]').text()).toBe(c.id)
+      expect(wrapper.find('[data-test="copy-id"]').exists()).toBe(true)
+      expect(wrapper.find('.menu').text()).toContain(c.link)
+      expect(wrapper.find(`a[href="${c.account}"]`).text()).toContain('Account details')
+    })
+  }
+
+  it('lists the other IDs of an account that holds two types', async () => {
+    const { wrapper } = setup(['CUSTOMER', 'CLIENT'], {
+      account_type: 'OWNER', account_label: 'Owner Account', nestspace_id: 'NS-OWN-000003',
+      account_types: [
+        { type: 'OWNER', label: 'Owner Account', nestspace_id: 'NS-OWN-000003' },
+        { type: 'CLIENT', label: 'Client Account', nestspace_id: 'NS-CLI-000009' },
+      ],
+    })
+    await wrapper.find('button.avatar').trigger('click')
+    expect(wrapper.find('.menu').text()).toContain('NS-CLI-000009')
+    // A lister who also shops keeps the shortlist.
+    expect(wrapper.find('.menu').text()).toContain('My shortlisted properties')
+  })
+
+  it('copies the ID', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const { wrapper } = setup(['CUSTOMER'], { account_type: 'CLIENT', nestspace_id: 'NS-CLI-000042' })
+    await wrapper.find('button.avatar').trigger('click')
+    await wrapper.find('[data-test="copy-id"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('NS-CLI-000042')
+    expect(wrapper.find('[data-test="copy-id"]').text()).toContain('Copied')
+    // Copying does not close the menu.
+    expect(wrapper.find('.menu').exists()).toBe(true)
   })
 
   it('logs out and goes home', async () => {

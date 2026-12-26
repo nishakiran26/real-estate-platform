@@ -38,8 +38,25 @@ const inAdminConsole = computed(
   () => route.path.startsWith('/admin') || (auth.isAdmin && route.path.startsWith('/client')),
 )
 
+// An employee sees only the admin pages of the modules given to them.
+function allowedInConsole(item) {
+  if (auth.isAdmin) return true
+  if (item.adminOnly) return false
+  const meta = router.resolve({ name: item.name }).meta || {}
+  if (meta.adminOnly) return false
+  return !meta.module || auth.can(meta.module)
+}
+
 const sections = computed(() => {
   if (inAdminConsole.value) {
+    return adminSections()
+      .map((section) => ({ ...section, items: section.items.filter(allowedInConsole) }))
+      .filter((section) => section.items.length)
+  }
+  return memberSections()
+})
+
+function adminSections() {
     return [
       {
         label: 'Overview',
@@ -52,7 +69,7 @@ const sections = computed(() => {
         label: 'Projects',
         items: [
           { name: 'admin-properties', query: { project: 'true' }, label: 'Projects', icon: '⌂' },
-          { name: 'client-property-new', label: 'Add a project', icon: '＋' },
+          { name: 'client-property-new', label: 'Add a project', icon: '＋', adminOnly: true },
         ],
       },
       {
@@ -78,6 +95,7 @@ const sections = computed(() => {
         items: [
           { name: 'admin-users', label: 'All users', icon: '☺' },
           { name: 'admin-clients', label: 'Owners, brokers & builders', icon: '⚒' },
+          { name: 'admin-employees', label: 'Employees', icon: '🪪' },
         ],
       },
       {
@@ -90,9 +108,14 @@ const sections = computed(() => {
           { name: 'admin-audit', label: 'Audit log', icon: '⎗' },
         ],
       },
+      {
+        label: 'My account',
+        items: [{ name: 'admin-account', label: 'Account details', icon: '👤' }],
+      },
     ]
-  }
+}
 
+function memberSections() {
   if (route.path.startsWith('/client')) {
     return [
       {
@@ -148,7 +171,7 @@ const sections = computed(() => {
       ],
     },
   ]
-})
+}
 
 const consoleName = computed(() => {
   if (inAdminConsole.value) return 'Admin console'
@@ -244,7 +267,7 @@ async function logout() {
         <div class="user">
           <div class="user-meta hide-mobile">
             <strong class="small">{{ auth.displayName }}</strong>
-            <span class="tiny muted">{{ auth.roles.join(', ') }}</span>
+            <span class="tiny muted">{{ auth.accountLabel }}<template v-if="auth.nestspaceId"> · {{ auth.nestspaceId }}</template></span>
           </div>
           <UserMenu />
         </div>

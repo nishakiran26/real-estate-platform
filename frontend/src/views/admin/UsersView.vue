@@ -79,14 +79,15 @@ onMounted(() => load())
         v-model="search"
         class="input"
         type="search"
-        placeholder="Search by name, email or mobile"
+        placeholder="Search by name, email, mobile or NestSpace ID"
         @keyup.enter="load(1)"
       />
       <select v-model="role" class="select" @change="load(1)">
         <option value="">All roles</option>
-        <option value="ADMIN">Administrator</option>
-        <option value="CLIENT">Builder</option>
-        <option value="CUSTOMER">Buyer</option>
+        <option value="ADMIN">Admin accounts</option>
+        <option value="EMPLOYEE">Employee accounts</option>
+        <option value="CLIENT">Owner, broker & builder accounts</option>
+        <option value="CUSTOMER">Client accounts</option>
       </select>
       <select v-model="status" class="select" @change="load(1)">
         <option value="">All statuses</option>
@@ -107,7 +108,7 @@ onMounted(() => load())
           <tr>
             <th>Name</th>
             <th>Contact</th>
-            <th>Roles</th>
+            <th>Account</th>
             <th>Verified</th>
             <th>Status</th>
             <th>Joined</th>
@@ -122,9 +123,10 @@ onMounted(() => load())
               <div class="tiny muted">{{ user.mobile }}</div>
             </td>
             <td>
-              <span v-for="r in user.roles" :key="r.id" class="badge badge-neutral role-badge">
-                {{ r.code }}
-              </span>
+              <div class="small"><strong>{{ user.account_label || user.roles.map((r) => r.code).join(', ') }}</strong></div>
+              <div v-for="t in user.account_types || []" :key="t.type" class="tiny muted">
+                <code>{{ t.nestspace_id }}</code>
+              </div>
             </td>
             <td class="tiny">
               <span :class="user.email_verified ? 'ok' : 'no'">Email</span>

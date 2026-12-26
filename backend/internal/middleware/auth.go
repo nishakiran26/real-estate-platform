@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -12,6 +13,42 @@ import (
 // AuthMiddleware validates bearer tokens and enforces role membership.
 type AuthMiddleware struct {
 	jwt *auth.JWTService
+	// modules reads an employee's assigned admin modules. It is looked up on
+	// every request, so a change takes effect at once, not at the next login.
+	modules func(ctx context.Context, userID uint) ([]string, error)
+}
+
+// SetModuleSource tells the middleware where employees' modules are kept.
+func (m *AuthMiddleware) SetModuleSource(fn func(ctx context.Context, userID uint) ([]string, error)) {
+	m.modules = fn
+}
+
+// RequireModule allows an administrator, or an employee who has been given
+// the module. Anyone else is refused. It must be chained after Require.
+func (m *AuthMiddleware) RequireModule(module string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			claims := Claims(c)
+			if claims == nil {
+				return c.JSON(http.StatusUnauthorized, dto.NewErrorResponse("Authentication required", nil))
+			}
+			if HasRole(c, RoleAdmin) {
+				return next(c)
+			}
+			if HasRole(c, RoleEmployee) && m.modules != nil {
+				granted, err := m.modules(c.Request().Context(), claims.UserID)
+				if err != nil {
+					return c.JSON(http.StatusInternalServerError, dto.NewErrorResponse("Could not check your permissions", nil))
+				}
+				for _, g := range granted {
+					if g == module {
+						return next(c)
+					}
+				}
+			}
+			return c.JSON(http.StatusForbidden, dto.NewErrorResponse("Your account has not been given access to this section. Ask a NestSpace administrator.", nil))
+		}
+	}
 }
 
 func NewAuth(jwt *auth.JWTService) *AuthMiddleware {

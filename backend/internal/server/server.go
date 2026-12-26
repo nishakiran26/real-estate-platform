@@ -71,6 +71,9 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	propertyService := services.NewPropertyService(propertyRepo, geoRepo, accountRepo, engagementRepo, redis, cfg)
 	recommendationService := services.NewRecommendationService(engagementRepo, accountRepo, propertyRepo)
 	authService := services.NewAuthService(userRepo, authRepo, accountRepo, jwtService, redis, notifier, cfg)
+	// Account types, permanent NestSpace IDs and employees' admin modules.
+	identityService := services.NewIdentityService(repositories.NewIdentityRepository(db))
+	authService.SetIdentity(identityService)
 	accountService := services.NewAccountService(userRepo, accountRepo, engagementRepo, recommendationService)
 	engagementService := services.NewEngagementService(engagementRepo, propertyRepo, accountRepo,
 		userRepo, mediaRepo, notifier, cfg)
@@ -81,6 +84,7 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 	alertService := services.NewAlertService(alertRepo, accountRepo, geoRepo, notifier)
 	adminService := services.NewAdminService(propertyRepo, userRepo, accountRepo, engagementRepo,
 		notifier, propertyService, alertService)
+	adminService.SetIdentity(identityService, repositories.NewIdentityRepository(db))
 	analyticsService := services.NewAnalyticsService(analyticsRepo, propertyRepo, engagementRepo,
 		userRepo, accountRepo, statsRepo, reportRepo)
 	visitService := services.NewVisitService(visitRepo, propertyRepo, accountRepo,
@@ -153,9 +157,11 @@ func New(cfg *config.Config, db *gorm.DB, redis *cache.Client, store storage.Sto
 		e.Static("/uploads", cfg.Storage.LocalDir)
 	}
 
+	authMiddleware := middleware.NewAuth(jwtService)
+	authMiddleware.SetModuleSource(identityService.Modules)
 	routes.Register(e, handlerSet, routes.Deps{
 		Config:    cfg,
-		Auth:      middleware.NewAuth(jwtService),
+		Auth:      authMiddleware,
 		RateLimit: middleware.NewRateLimiter(redis),
 	})
 	return e

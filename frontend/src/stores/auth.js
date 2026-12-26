@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { authApi, customerApi } from '@/services/api'
 import { configureAuth } from '@/services/http'
+import { ACCOUNT_LABELS, ADMIN_MODULE_HOME } from '@/utils/constants'
 import { rememberAccountOnDevice } from '@/composables/usePostProperty'
 
 const ACCESS_KEY = 'rera_access_token'
@@ -41,6 +42,33 @@ export const useAuthStore = defineStore('auth', {
     isCustomer() {
       return this.roles.includes('CUSTOMER')
     },
+    isEmployee() {
+      return this.roles.includes('EMPLOYEE') && !this.roles.includes('ADMIN')
+    },
+    // Admin and employee accounts use the admin console.
+    isTeam() {
+      return this.isAdmin || this.isEmployee
+    },
+    // The main account type: CLIENT, BROKER, OWNER, BUILDER, ADMIN or EMPLOYEE.
+    accountType(state) {
+      if (state.user?.account_type) return state.user.account_type
+      if (this.isAdmin) return 'ADMIN'
+      if (this.roles.includes('EMPLOYEE')) return 'EMPLOYEE'
+      if (this.isClient) return 'OWNER'
+      return this.isAuthenticated ? 'CLIENT' : ''
+    },
+    accountLabel(state) {
+      return state.user?.account_label || ACCOUNT_LABELS[this.accountType] || ''
+    },
+    // The permanent NestSpace ID for the main account type.
+    nestspaceId: (state) => state.user?.nestspace_id || '',
+    // Every type the account holds, with its own ID, main one first.
+    accountTypes: (state) => state.user?.account_types || [],
+    modules: (state) => state.user?.modules || [],
+    // can('crm'): may this account use that admin module?
+    can() {
+      return (module) => this.isAdmin || (this.isEmployee && this.modules.includes(module))
+    },
     clientId: (state) => state.user?.client_id || null,
     displayName: (state) => state.user?.full_name || '',
     initials: (state) =>
@@ -57,6 +85,10 @@ export const useAuthStore = defineStore('auth', {
     // Where a role lands after signing in.
     homeRoute() {
       if (this.isAdmin) return { name: 'admin-dashboard' }
+      if (this.isEmployee) {
+        const first = ADMIN_MODULE_HOME.find(([mod]) => this.modules.includes(mod))
+        return { name: first ? first[1] : 'admin-account' }
+      }
       if (this.isClient) return { name: 'client-dashboard' }
       return { name: 'customer-dashboard' }
     },

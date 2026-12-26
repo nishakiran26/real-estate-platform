@@ -36,6 +36,26 @@ type UpdateUserStatusRequest struct {
 	Reason string `json:"reason" validate:"omitempty,max=500"`
 }
 
+// CreateEmployeeRequest opens a NestSpace team account.
+type CreateEmployeeRequest struct {
+	FullName string   `json:"full_name" validate:"required,min=2,max=255"`
+	Email    string   `json:"email" validate:"required,email"`
+	Mobile   string   `json:"mobile" validate:"required,mobile"`
+	Password string   `json:"password" validate:"required,min=8,max=72"`
+	Modules  []string `json:"modules"`
+}
+
+// EmployeeModulesRequest replaces the admin modules an employee may use.
+type EmployeeModulesRequest struct {
+	Modules []string `json:"modules"`
+}
+
+// AdminModuleResponse is one admin area that can be given to an employee.
+type AdminModuleResponse struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+}
+
 type AssignRoleRequest struct {
 	RoleIDs []uint `json:"role_ids" validate:"required,min=1"`
 }

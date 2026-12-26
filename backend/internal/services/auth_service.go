@@ -36,7 +36,11 @@ type AuthService struct {
 	cache    *cache.Client
 	notifier *notification.Dispatcher
 	cfg      *config.Config
+	identity *IdentityService
 }
+
+// SetIdentity adds account types and NestSpace IDs to login and profile responses.
+func (s *AuthService) SetIdentity(identity *IdentityService) { s.identity = identity }
 
 func NewAuthService(
 	users repositories.UserRepository,
@@ -701,6 +705,7 @@ func (s *AuthService) Me(ctx context.Context, userID uint) (*dto.UserResponse, e
 	if client, err := s.accounts.GetClientByUserID(ctx, userID); err == nil {
 		resp.ClientID = &client.ID
 	}
+	s.identity.Fill(ctx, &resp)
 	return &resp, nil
 }
 
@@ -736,6 +741,7 @@ func (s *AuthService) grantSession(ctx context.Context, user *models.User, metho
 	if client, err := s.accounts.GetClientByUserID(ctx, user.ID); err == nil {
 		resp.User.ClientID = &client.ID
 	}
+	s.identity.Fill(ctx, &resp.User)
 	return resp, nil
 }
 

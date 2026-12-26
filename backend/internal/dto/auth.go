@@ -130,19 +130,37 @@ type LoginResponse struct {
 }
 
 type UserResponse struct {
-	ID             uint            `json:"id"`
-	FullName       string          `json:"full_name"`
-	Email          string          `json:"email"`
-	Mobile         string          `json:"mobile"`
-	AvatarURL      string          `json:"avatar_url"`
-	Status         string          `json:"status"`
-	EmailVerified  bool            `json:"email_verified"`
-	MobileVerified bool            `json:"mobile_verified"`
-	Roles          []RoleResponse  `json:"roles"`
-	ClientID       *uint           `json:"client_id,omitempty"`
-	Consent        ConsentResponse `json:"consent"`
-	CreatedAt      string          `json:"created_at,omitempty"`
-	LastLoginAt    string          `json:"last_login_at,omitempty"`
+	ID             uint           `json:"id"`
+	FullName       string         `json:"full_name"`
+	Email          string         `json:"email"`
+	Mobile         string         `json:"mobile"`
+	AvatarURL      string         `json:"avatar_url"`
+	Status         string         `json:"status"`
+	EmailVerified  bool           `json:"email_verified"`
+	MobileVerified bool           `json:"mobile_verified"`
+	Roles          []RoleResponse `json:"roles"`
+	ClientID       *uint          `json:"client_id,omitempty"`
+	// AccountType is the main account type (CLIENT, BROKER, OWNER, BUILDER,
+	// ADMIN, EMPLOYEE), worked out from the roles; AccountLabel is how it is
+	// shown and NestSpaceID the permanent ID for it. AccountTypes lists every
+	// type the account holds, each with its own ID.
+	AccountType  string                `json:"account_type,omitempty"`
+	AccountLabel string                `json:"account_label,omitempty"`
+	NestSpaceID  string                `json:"nestspace_id,omitempty"`
+	AccountTypes []AccountTypeResponse `json:"account_types,omitempty"`
+	// Modules are the admin modules the account may use: all of them for an
+	// administrator, the assigned ones for an employee, none otherwise.
+	Modules     []string        `json:"modules,omitempty"`
+	Consent     ConsentResponse `json:"consent"`
+	CreatedAt   string          `json:"created_at,omitempty"`
+	LastLoginAt string          `json:"last_login_at,omitempty"`
+}
+
+// AccountTypeResponse is one account type an account holds, with its ID.
+type AccountTypeResponse struct {
+	Type        string `json:"type"`
+	Label       string `json:"label"`
+	NestSpaceID string `json:"nestspace_id"`
 }
 
 // ConsentResponse reflects the stored marketing preferences.

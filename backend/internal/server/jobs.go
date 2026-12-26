@@ -11,6 +11,18 @@ import (
 	"gorm.io/gorm"
 )
 
+// BackfillAccountIDs gives every account without a NestSpace ID its IDs, in
+// the order accounts joined. It runs once at startup; new accounts get theirs
+// as they register or sign in.
+func BackfillAccountIDs(db *gorm.DB) {
+	go func() {
+		identity := services.NewIdentityService(repositories.NewIdentityRepository(db))
+		if err := identity.Backfill(context.Background()); err != nil {
+			logger.Log.Error("could not issue NestSpace IDs to existing accounts", "error", err)
+		}
+	}()
+}
+
 // StartCRMWorker copies enquiries from before the CRM into it once, then on a
 // timer sends due follow-up reminders and copies changed leads to Google
 // Sheets. It returns a function that stops it.

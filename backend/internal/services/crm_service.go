@@ -658,6 +658,12 @@ func (s *CRMService) Options(ctx context.Context) (*dto.CRMOptions, error) {
 	if err != nil {
 		return nil, Internal("load sales executives", err)
 	}
+	// Employees are NestSpace team members too, and can be given leads.
+	employees, _, err := s.users.List(ctx, repositories.UserFilter{RoleCode: "EMPLOYEE", Limit: 200})
+	if err != nil {
+		return nil, Internal("load sales executives", err)
+	}
+	admins = append(admins, employees...)
 	for _, a := range admins {
 		if a.Status != models.StatusActive {
 			continue
@@ -674,7 +680,7 @@ func (s *CRMService) executive(ctx context.Context, id uint) (*models.User, erro
 		return nil, Invalid("Choose the sales executive from the list")
 	}
 	for _, r := range u.Roles {
-		if r.Code == "ADMIN" {
+		if r.Code == "ADMIN" || r.Code == "EMPLOYEE" {
 			return u, nil
 		}
 	}

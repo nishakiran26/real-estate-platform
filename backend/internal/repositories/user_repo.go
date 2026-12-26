@@ -164,7 +164,7 @@ func (r *userRepo) List(ctx context.Context, f UserFilter) ([]models.User, int64
 	}
 	if f.Search != "" {
 		like := "%" + f.Search + "%"
-		q = q.Where("users.full_name LIKE ? OR users.email LIKE ? OR users.mobile LIKE ?", like, like, like)
+		q = q.Where("users.full_name LIKE ? OR users.email LIKE ? OR users.mobile LIKE ? OR EXISTS (SELECT 1 FROM account_ids ai WHERE ai.user_id = users.id AND ai.code LIKE ?)", like, like, like, like)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

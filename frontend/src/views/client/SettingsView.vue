@@ -1,10 +1,11 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { authApi, customerApi } from '@/services/api'
+import { authApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
 import { formatDateTime } from '@/utils/format'
+import AccountIdentity from '@/components/common/AccountIdentity.vue'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -26,7 +27,7 @@ onMounted(async () => {
   }
 })
 
-const saveProfile = useSubmit(() => customerApi.updateProfile(profile), {
+const saveProfile = useSubmit(() => authApi.updateProfile(profile), {
   successMessage: 'Account details updated',
   onSuccess: () => auth.loadProfile(),
 })
@@ -54,6 +55,7 @@ async function logoutEverywhere() {
 
 <template>
   <div class="stack">
+    <AccountIdentity />
     <div class="two-col">
       <section class="panel">
         <div class="panel-head"><h3>Account details</h3></div>

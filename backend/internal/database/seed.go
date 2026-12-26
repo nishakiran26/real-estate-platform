@@ -47,12 +47,13 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 func seedRoles(db *gorm.DB) error {
 	roles := []models.Role{
 		{Code: "ADMIN", Name: "Administrator", Description: "Full access to the platform"},
-		{Code: "CLIENT", Name: "Builder / Developer", Description: "Manages their own projects and leads"},
-		{Code: "CUSTOMER", Name: "Property Buyer", Description: "Browses properties, saves favourites and raises inquiries"},
+		{Code: "CLIENT", Name: "Owner / Broker / Builder", Description: "Posts and manages their own listings and leads"},
+		{Code: "CUSTOMER", Name: "Client", Description: "Searches, shortlists properties and sends enquiries"},
+		{Code: "EMPLOYEE", Name: "Employee", Description: "NestSpace team member; uses only the admin modules assigned by an administrator"},
 	}
 	for i := range roles {
 		if err := db.Where("code = ?", roles[i].Code).
-			Attrs(roles[i]).FirstOrCreate(&roles[i]).Error; err != nil {
+			Assign(models.Role{Name: roles[i].Name, Description: roles[i].Description}).FirstOrCreate(&roles[i]).Error; err != nil {
 			return fmt.Errorf("seed role %s: %w", roles[i].Code, err)
 		}
 	}

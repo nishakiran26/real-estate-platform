@@ -10,6 +10,7 @@ import http from './http'
 
 export const authApi = {
   register: (payload) => http.post('/auth/register', payload),
+  updateProfile: (payload) => http.put('/auth/profile', payload),
   login: (payload) => http.post('/auth/login', payload),
   loginWithOtp: (payload) => http.post('/auth/login-otp', payload),
   sendOtp: (payload) => http.post('/auth/send-otp', payload),
@@ -181,6 +182,10 @@ export const adminApi = {
   clients: (params) => http.get('/admin/clients', { params }),
   updateUserStatus: (id, payload) => http.put(`/admin/users/${id}/status`, payload),
   assignRoles: (id, roleIds) => http.put(`/admin/users/${id}/roles`, { role_ids: roleIds }),
+  modules: () => http.get('/admin/modules'),
+  employees: () => http.get('/admin/employees'),
+  createEmployee: (payload) => http.post('/admin/employees', payload),
+  setEmployeeModules: (id, modules) => http.put(`/admin/employees/${id}/modules`, { modules }),
   roles: () => http.get('/admin/roles'),
 
   inquiries: (params) => http.get('/admin/inquiries', { params }),

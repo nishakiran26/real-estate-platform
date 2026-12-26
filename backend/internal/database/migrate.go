@@ -14,6 +14,9 @@ import (
 func AllModels() []any {
 	return []any{
 		&models.Role{},
+		&models.AccountID{},
+		&models.AccountIDCounter{},
+		&models.EmployeePermission{},
 		&models.User{},
 		&models.UserRole{},
 		&models.RefreshToken{},

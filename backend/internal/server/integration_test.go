@@ -116,6 +116,7 @@ func truncateAll(t *testing.T, db *gorm.DB) {
 		"featured_properties", "property_revisions", "properties", "notifications", "lead_notes", "lead_enquiries", "leads",
 		"notification_preferences", "audit_logs", "customer_profiles", "clients",
 		"otp_requests", "refresh_tokens", "login_histories", "user_roles", "users",
+		"account_ids", "account_id_counters", "employee_permissions",
 		"brochure_requests", "job_applications", "jobs", "site_settings",
 		"home_banners", "static_pages", "localities", "cities", "amenities", "roles",
 	}

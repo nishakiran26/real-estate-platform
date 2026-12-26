@@ -19,6 +19,9 @@ const (
 	RoleAdmin    = "ADMIN"
 	RoleClient   = "CLIENT"
 	RoleCustomer = "CUSTOMER"
+	// RoleEmployee is a NestSpace team member created by an administrator, who
+	// may use only the admin modules assigned to them.
+	RoleEmployee = "EMPLOYEE"
 )
 
 // Claims returns the authenticated user's claims, or nil for anonymous requests.

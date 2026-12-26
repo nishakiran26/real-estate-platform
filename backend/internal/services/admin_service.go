@@ -35,6 +35,8 @@ type AdminService struct {
 	notifier *notification.Dispatcher
 	propSvc  *PropertyService
 	alertSvc *AlertService
+	identity *IdentityService
+	ids      repositories.IdentityRepository
 }
 
 func NewAdminService(
@@ -252,6 +254,7 @@ func (s *AdminService) ListUsers(ctx context.Context, q dto.UserListQuery) ([]dt
 		if users[i].LastLoginAt != nil {
 			resp.LastLoginAt = formatTime(*users[i].LastLoginAt)
 		}
+		s.identity.Fill(ctx, &resp)
 		out = append(out, resp)
 	}
 	return out, newMeta(page, perPage, total), nil
@@ -284,9 +287,13 @@ func (s *AdminService) UpdateUserStatus(ctx context.Context, userID, adminID uin
 		}
 		return Internal("load user", err)
 	}
-	for _, r := range target.Roles {
-		if r.Code == "ADMIN" {
-			return Forbidden("Administrator accounts cannot be suspended from this screen")
+	if hasRoleCode(target, models.RoleCodeAdmin) {
+		return Forbidden("Administrator accounts cannot be suspended from this screen")
+	}
+	if hasRoleCode(target, models.RoleCodeEmployee) {
+		actor, err := s.users.GetByID(ctx, adminID)
+		if err != nil || !hasRoleCode(actor, models.RoleCodeAdmin) {
+			return Forbidden("Only an administrator can change an employee account")
 		}
 	}
 	if err := s.users.UpdateFields(ctx, userID, map[string]any{"status": req.Status}); err != nil {
@@ -298,7 +305,38 @@ func (s *AdminService) UpdateUserStatus(ctx context.Context, userID, adminID uin
 }
 
 // AssignRoles replaces a user's roles.
+// Nobody can change their own roles, and the last active administrator keeps
+// the role, so the platform is never left without one.
 func (s *AdminService) AssignRoles(ctx context.Context, userID, adminID uint, req dto.AssignRoleRequest, meta RequestMeta) error {
+	if userID == adminID {
+		return Forbidden("You cannot change the roles of your own account")
+	}
+	target, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, repositories.ErrNotFound) {
+			return NotFound("User not found")
+		}
+		return Internal("load user", err)
+	}
+	if hasRoleCode(target, models.RoleCodeAdmin) {
+		keepsAdmin := false
+		if adminRole, err := s.users.RoleByCode(ctx, models.RoleCodeAdmin); err == nil {
+			for _, id := range req.RoleIDs {
+				if id == adminRole.ID {
+					keepsAdmin = true
+				}
+			}
+		}
+		if !keepsAdmin {
+			n, err := s.users.Count(ctx, models.RoleCodeAdmin)
+			if err != nil {
+				return Internal("count administrators", err)
+			}
+			if n <= 1 {
+				return Invalid("This is the only administrator account, so it must keep the Administrator role")
+			}
+		}
+	}
 	if err := s.users.SetRoles(ctx, userID, req.RoleIDs); err != nil {
 		if errors.Is(err, repositories.ErrNotFound) {
 			return NotFound("User or role not found")
@@ -307,6 +345,13 @@ func (s *AdminService) AssignRoles(ctx context.Context, userID, adminID uint, re
 	}
 	s.audit(ctx, adminID, AuditUserRoleChange, "user", userID,
 		map[string]any{"role_ids": req.RoleIDs}, meta)
+	// A new role brings a new account type, and with it a new permanent ID;
+	// the IDs already issued stay.
+	if s.ids != nil {
+		if _, err := s.ids.EnsureAccountIDs(ctx, userID); err != nil {
+			return Internal("issue NestSpace ID", err)
+		}
+	}
 	return nil
 }
 

@@ -4,7 +4,33 @@ export const ROLES = {
   ADMIN: 'ADMIN',
   CLIENT: 'CLIENT',
   CUSTOMER: 'CUSTOMER',
+  EMPLOYEE: 'EMPLOYEE',
 }
+
+// The six kinds of NestSpace account. The server works out which one an
+// account is from its roles; these labels are only a fallback for a profile
+// cached before it said so.
+export const ACCOUNT_LABELS = {
+  CLIENT: 'Client Account',
+  BROKER: 'Broker Account',
+  OWNER: 'Owner Account',
+  BUILDER: 'Builder Account',
+  ADMIN: 'Admin Account',
+  EMPLOYEE: 'Employee Account',
+}
+
+// Where an employee lands for each admin module, in the order tried.
+export const ADMIN_MODULE_HOME = [
+  ['dashboard', 'admin-dashboard'],
+  ['properties', 'admin-approvals'],
+  ['crm', 'admin-crm'],
+  ['enquiries', 'admin-inquiries'],
+  ['users', 'admin-users'],
+  ['moderation', 'admin-reports'],
+  ['locations', 'admin-locations'],
+  ['content', 'admin-content'],
+  ['careers', 'admin-careers'],
+]
 
 export const PROPERTY_STATUS = {
   DRAFT: 'DRAFT',

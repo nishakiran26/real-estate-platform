@@ -71,6 +71,7 @@ func main() {
 	defer stopSweep()
 	// Follow-up reminders and the Google Sheets copy of the CRM.
 	stopCRM := server.StartCRMWorker(cfg, db)
+	server.BackfillAccountIDs(db)
 	defer stopCRM()
 
 	go func() {

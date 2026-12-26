@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLES } from '@/utils/constants'
+import { consoleRedirect } from './access'
 
 vi.mock('@/services/api', () => ({
   authApi: { me: vi.fn(), refresh: vi.fn(), logout: vi.fn() },
@@ -35,9 +36,15 @@ function buildRouter() {
       },
       {
         path: '/admin',
-        name: 'admin-dashboard',
         component: blank,
-        meta: { requiresAuth: true, roles: [ROLES.ADMIN] },
+        meta: { requiresAuth: true, roles: [ROLES.ADMIN, ROLES.EMPLOYEE] },
+        children: [
+          { path: '', name: 'admin-dashboard', component: blank, meta: { module: 'dashboard' } },
+          { path: 'crm', name: 'admin-crm', component: blank, meta: { module: 'crm' } },
+          { path: 'users', name: 'admin-users', component: blank, meta: { module: 'users' } },
+          { path: 'employees', name: 'admin-employees', component: blank, meta: { adminOnly: true } },
+          { path: 'account', name: 'admin-account', component: blank },
+        ],
       },
     ],
   })
@@ -62,6 +69,8 @@ function buildRouter() {
     if (allowed && !allowed.some((role) => auth.roles.includes(role))) {
       return auth.homeRoute
     }
+    const redirect = consoleRedirect(to, auth)
+    if (redirect) return redirect
 
     if (to.meta.guestOnly && auth.isAuthenticated) {
       return auth.homeRoute
@@ -72,7 +81,7 @@ function buildRouter() {
   return router
 }
 
-function signIn(roles) {
+function signIn(roles, extra = {}) {
   const auth = useAuthStore()
   auth.persist(
     { access_token: 'token', refresh_token: 'refresh', expires_in: 900 },
@@ -83,6 +92,7 @@ function signIn(roles) {
       email_verified: true,
       mobile_verified: true,
       roles: roles.map((code, index) => ({ id: index + 1, code, name: code })),
+      ...extra,
     },
   )
   return auth
@@ -138,6 +148,39 @@ describe('router guards', () => {
 
     await router.push('/account')
     expect(router.currentRoute.value.name).toBe('customer-dashboard')
+  })
+
+  it('lets an employee into the assigned modules only', async () => {
+    signIn([ROLES.EMPLOYEE], { account_type: 'EMPLOYEE', modules: ['crm'] })
+
+    await router.push('/admin/crm')
+    expect(router.currentRoute.value.name).toBe('admin-crm')
+
+    // Not given: sent to the first module they do have.
+    await router.push('/admin/users')
+    expect(router.currentRoute.value.name).toBe('admin-crm')
+    await router.push('/admin')
+    expect(router.currentRoute.value.name).toBe('admin-crm')
+
+    // Only administrators manage employees.
+    await router.push('/admin/employees')
+    expect(router.currentRoute.value.name).toBe('admin-crm')
+
+    // Employees are not buyers or listers.
+    await router.push('/client')
+    expect(router.currentRoute.value.name).toBe('admin-crm')
+  })
+
+  it('gives an employee with no modules only their account details', async () => {
+    signIn([ROLES.EMPLOYEE], { account_type: 'EMPLOYEE', modules: [] })
+    await router.push('/admin')
+    expect(router.currentRoute.value.name).toBe('admin-account')
+  })
+
+  it('lets an administrator manage employees', async () => {
+    signIn([ROLES.ADMIN])
+    await router.push('/admin/employees')
+    expect(router.currentRoute.value.name).toBe('admin-employees')
   })
 
   it('redirects a signed-in user away from the login page', async () => {

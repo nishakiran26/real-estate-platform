@@ -1,8 +1,9 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { authApi, customerApi } from '@/services/api'
+import { authApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSubmit } from '@/composables/useAsync'
+import AccountIdentity from '@/components/common/AccountIdentity.vue'
 
 const auth = useAuthStore()
 
@@ -16,7 +17,7 @@ const profile = reactive({
 const passwords = reactive({ current_password: '', new_password: '' })
 const passwordDone = ref(false)
 
-const saveProfile = useSubmit(() => customerApi.updateProfile(profile), {
+const saveProfile = useSubmit(() => authApi.updateProfile(profile), {
   successMessage: 'Profile updated',
   onSuccess: () => auth.loadProfile(),
 })
@@ -32,6 +33,8 @@ const changePassword = useSubmit(() => authApi.changePassword(passwords), {
 </script>
 
 <template>
+  <div>
+  <AccountIdentity class="mb-2" />
   <div class="profile-grid">
     <section class="panel">
       <div class="panel-head"><h3>My profile</h3></div>
@@ -122,6 +125,7 @@ const changePassword = useSubmit(() => authApi.changePassword(passwords), {
         </button>
       </form>
     </section>
+  </div>
   </div>
 </template>
 

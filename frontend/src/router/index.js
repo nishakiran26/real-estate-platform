@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLES } from '@/utils/constants'
+import { consoleRedirect } from './access'
 
 /**
  * Every view is loaded lazily, so a visitor downloads the public bundle only.
@@ -271,122 +272,136 @@ const routes = [
   {
     path: '/admin',
     component: () => import('@/layouts/DashboardLayout.vue'),
-    meta: { requiresAuth: true, roles: [ROLES.ADMIN] },
+    // Employees come in too, but only to the modules given to them (meta.module);
+    // adminOnly pages are for administrators alone.
+    meta: { requiresAuth: true, roles: [ROLES.ADMIN, ROLES.EMPLOYEE] },
     children: [
+      {
+        path: 'account',
+        name: 'admin-account',
+        component: () => import('@/views/client/SettingsView.vue'),
+        meta: { title: 'Account details' },
+      },
+      {
+        path: 'employees',
+        name: 'admin-employees',
+        component: () => import('@/views/admin/EmployeesView.vue'),
+        meta: { title: 'Employees', adminOnly: true },
+      },
       {
         path: '',
         name: 'admin-dashboard',
         component: () => import('@/views/admin/DashboardView.vue'),
-        meta: { title: 'Admin dashboard' },
+        meta: { title: 'Admin dashboard', module: 'dashboard' },
       },
       {
         path: 'approvals',
         name: 'admin-approvals',
         component: () => import('@/views/admin/ApprovalQueueView.vue'),
-        meta: { title: 'Approval queue' },
+        meta: { title: 'Approval queue', module: 'properties' },
       },
       {
         path: 'properties',
         name: 'admin-properties',
         component: () => import('@/views/admin/PropertiesView.vue'),
-        meta: { title: 'Property management' },
+        meta: { title: 'Property management', module: 'properties' },
       },
       {
         path: 'properties/:id',
         name: 'admin-property-detail',
         component: () => import('@/views/admin/PropertyReviewView.vue'),
-        meta: { title: 'Review property' },
+        meta: { title: 'Review property', module: 'properties' },
       },
       {
         path: 'users',
         name: 'admin-users',
         component: () => import('@/views/admin/UsersView.vue'),
-        meta: { title: 'User management' },
+        meta: { title: 'User management', module: 'users' },
       },
       {
         path: 'clients',
         name: 'admin-clients',
         component: () => import('@/views/admin/ClientsView.vue'),
-        meta: { title: 'Builder management' },
+        meta: { title: 'Builder management', module: 'users' },
       },
       // The CRM: every enquiry, one profile per customer.
       {
         path: 'crm',
         name: 'admin-crm',
         component: () => import('@/views/admin/crm/CrmLeadsView.vue'),
-        meta: { title: 'Customers (CRM)' },
+        meta: { title: 'Customers (CRM)', module: 'crm' },
       },
       {
         path: 'crm/enquiries',
         name: 'admin-crm-enquiries',
         component: () => import('@/views/admin/crm/NewEnquiriesView.vue'),
-        meta: { title: 'New enquiries' },
+        meta: { title: 'New enquiries', module: 'crm' },
       },
       {
         path: 'crm/leads/:id',
         name: 'admin-crm-lead',
         component: () => import('@/views/admin/crm/CrmLeadView.vue'),
-        meta: { title: 'Customer profile' },
+        meta: { title: 'Customer profile', module: 'crm' },
       },
       {
         path: 'inquiries',
         name: 'admin-inquiries',
         component: () => import('@/views/admin/InquiriesView.vue'),
-        meta: { title: 'Lead management' },
+        meta: { title: 'Lead management', module: 'enquiries' },
       },
       {
         path: 'reports',
         name: 'admin-reports',
         component: () => import('@/views/admin/ReportsView.vue'),
-        meta: { title: 'Reported listings' },
+        meta: { title: 'Reported listings', module: 'moderation' },
       },
       {
         path: 'locations',
         name: 'admin-locations',
         component: () => import('@/views/admin/LocationsView.vue'),
-        meta: { title: 'Cities and localities' },
+        meta: { title: 'Cities and localities', module: 'locations' },
       },
       {
         path: 'amenities',
         name: 'admin-amenities',
         component: () => import('@/views/admin/AmenitiesView.vue'),
-        meta: { title: 'Amenities' },
+        meta: { title: 'Amenities', module: 'locations' },
       },
       {
         path: 'content',
         name: 'admin-content',
         component: () => import('@/views/admin/ContentView.vue'),
-        meta: { title: 'Homepage content' },
+        meta: { title: 'Homepage content', module: 'content' },
       },
       {
         path: 'analytics',
         name: 'admin-analytics',
         component: () => import('@/views/admin/AnalyticsView.vue'),
-        meta: { title: 'Analytics' },
+        meta: { title: 'Analytics', module: 'dashboard' },
       },
       {
         path: 'careers',
         name: 'admin-careers',
         component: () => import('@/views/admin/CareersView.vue'),
-        meta: { title: 'Careers' },
+        meta: { title: 'Careers', module: 'careers' },
       },
       {
         path: 'brochures',
         name: 'admin-brochures',
         component: () => import('@/views/admin/BrochureRequestsView.vue'),
-        meta: { title: 'Brochure downloads' },
+        meta: { title: 'Brochure downloads', module: 'enquiries' },
       },
       {
         path: 'settings',
         name: 'admin-settings',
         component: () => import('@/views/admin/SiteSettingsView.vue'),
-        meta: { title: 'Site settings' },
+        meta: { title: 'Site settings', adminOnly: true },
       },
       {
         path: 'audit',
         name: 'admin-audit',
         component: () => import('@/views/admin/AuditLogView.vue'),
-        meta: { title: 'Audit log' },
+        meta: { title: 'Audit log', adminOnly: true },
       },
     ],
   },
@@ -431,6 +446,8 @@ router.beforeEach(async (to) => {
   if (allowed && !allowed.some((role) => auth.roles.includes(role))) {
     return auth.homeRoute
   }
+  const redirect = consoleRedirect(to, auth)
+  if (redirect) return redirect
 
   if (to.meta.guestOnly && auth.isAuthenticated) {
     return auth.homeRoute
