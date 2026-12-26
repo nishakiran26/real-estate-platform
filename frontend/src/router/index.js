@@ -188,12 +188,8 @@ const routes = [
         component: () => import('@/views/customer/RecentlyViewedView.vue'),
         meta: { title: 'Recently viewed' },
       },
-      {
-        path: 'inquiries',
-        name: 'customer-inquiries',
-        component: () => import('@/views/customer/InquiriesView.vue'),
-        meta: { title: 'My inquiries' },
-      },
+      // Buyers no longer have an inquiries page; an old link opens the dashboard.
+      { path: 'inquiries', redirect: { name: 'customer-dashboard' } },
       {
         path: 'preferences',
         name: 'customer-preferences',

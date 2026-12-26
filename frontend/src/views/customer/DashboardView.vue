@@ -18,11 +18,10 @@ onMounted(run)
 
     <section>
       <h2 class="mb-1">Welcome back, {{ auth.displayName.split(' ')[0] }}</h2>
-      <p class="muted small">Your shortlist, inquiries and recommendations in one place.</p>
+      <p class="muted small">Your shortlist and recommendations in one place.</p>
 
-      <div class="grid grid-4 mt-2">
+      <div class="grid grid-3 mt-2">
         <StatTile label="Saved properties" :value="data?.saved_properties || 0" />
-        <StatTile label="Inquiries sent" :value="data?.inquiries || 0" />
         <StatTile label="Recently viewed" :value="data?.recently_viewed_count || 0" />
         <StatTile
           label="Unread notifications"

@@ -37,7 +37,6 @@ const links = computed(() => {
   if (auth.isCustomer && !auth.isClient && !auth.isAdmin) {
     items.push({ label: 'My dashboard', to: { name: 'customer-dashboard' }, icon: '▦' })
     items.push({ label: 'Saved properties', to: { name: 'customer-saved' }, icon: '♥' })
-    items.push({ label: 'My inquiries', to: { name: 'customer-inquiries' }, icon: '✉' })
   }
   return items
 })

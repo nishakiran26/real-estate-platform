@@ -114,7 +114,6 @@ const sections = computed(() => {
       items: [
         { name: 'customer-dashboard', label: 'Dashboard', icon: '▤' },
         { name: 'customer-saved', label: 'Saved properties', icon: '♥' },
-        { name: 'customer-inquiries', label: 'My inquiries', icon: '✉' },
         { name: 'customer-visits', label: 'My visits', icon: '⌚' },
         { name: 'customer-saved-searches', label: 'Saved searches', icon: '🔔' },
         { name: 'customer-recent', label: 'Recently viewed', icon: '◷' },

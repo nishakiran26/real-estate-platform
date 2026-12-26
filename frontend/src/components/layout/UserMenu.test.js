@@ -10,7 +10,7 @@ vi.mock('@/services/api', () => ({ authApi: {}, customerApi: {} }))
 
 const Stub = { template: '<div />' }
 const NAMES = ['home', 'client-settings', 'client-dashboard', 'client-profile', 'admin-dashboard',
-  'customer-profile', 'customer-dashboard', 'customer-saved', 'customer-inquiries']
+  'customer-profile', 'customer-dashboard', 'customer-saved']
 
 function setup(roles) {
   setActivePinia(createPinia())
@@ -49,6 +49,8 @@ describe('UserMenu', () => {
     const { wrapper } = setup(['CUSTOMER'])
     await wrapper.find('button.avatar').trigger('click')
     expect(wrapper.find('a[href="/customer-profile"]').text()).toContain('Account details')
+    // Buyers have no inquiries page.
+    expect(wrapper.find('.menu').text()).not.toContain('My inquiries')
   })
 
   it('logs out and goes home', async () => {
