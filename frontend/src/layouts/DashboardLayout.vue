@@ -201,7 +201,6 @@ async function logout() {
       <RouterLink :to="{ name: 'home' }" class="brand">
         <span class="brand-text">
           <BrandLogo dark size="21px" />
-          <em>{{ consoleName }}</em>
         </span>
       </RouterLink>
 
