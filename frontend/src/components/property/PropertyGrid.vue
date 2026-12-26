@@ -10,6 +10,7 @@ defineProps({
   emptyTitle: { type: String, default: 'No properties found' },
   emptyMessage: { type: String, default: 'Try widening your budget or removing a filter.' },
   compact: { type: Boolean, default: false },
+  showContact: { type: Boolean, default: null },
 })
 </script>
 
@@ -24,6 +25,7 @@ defineProps({
       :key="property.id"
       :property="property"
       :compact="compact"
+      :show-contact="showContact"
     />
   </div>
 

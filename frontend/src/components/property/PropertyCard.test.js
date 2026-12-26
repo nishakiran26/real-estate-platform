@@ -38,9 +38,9 @@ const property = {
   view_count: 120,
 }
 
-function render(overrides = {}) {
+function render(overrides = {}, cardProps = {}) {
   return mount(PropertyCard, {
-    props: { property: { ...property, ...overrides } },
+    props: { property: { ...property, ...overrides }, ...cardProps },
     global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
   })
 }
@@ -62,6 +62,16 @@ describe('PropertyCard', () => {
     // The price band, in the units buyers use.
     expect(text).toContain('₹75 L - ₹1.05 Cr')
     expect(text).toContain('2, 3 BHK')
+  })
+
+  it('shows WhatsApp and Call on a compact card only when asked (the buyer dashboard)', () => {
+    expect(render({}, { compact: true }).find('.contact-row').exists()).toBe(false)
+    const card = render({}, { compact: true, showContact: true })
+    const row = card.find('.contact-row')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('WhatsApp')
+    expect(row.text()).toContain('Call')
+    expect(render().find('.contact-row').exists()).toBe(true)
   })
 
   it('marks a RERA-verified project so the badge is visible in a list', () => {

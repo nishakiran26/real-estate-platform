@@ -47,6 +47,7 @@ onMounted(run)
         :loading="loading"
         :skeleton-count="3"
         compact
+        show-contact
         empty-title="No recommendations yet"
         empty-message="Set your preferred city and budget and we will suggest matching projects."
       />
@@ -62,7 +63,7 @@ onMounted(run)
           View all
         </RouterLink>
       </div>
-      <PropertyGrid :properties="data.recently_viewed" compact />
+      <PropertyGrid :properties="data.recently_viewed" compact show-contact />
     </section>
   </div>
 </template>

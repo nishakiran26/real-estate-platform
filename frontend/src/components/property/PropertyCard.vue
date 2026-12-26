@@ -21,7 +21,11 @@ const props = defineProps({
   property: { type: Object, required: true },
   compact: { type: Boolean, default: false },
   showCompare: { type: Boolean, default: true },
+  // The WhatsApp/Call/Email row; compact cards leave it out unless asked.
+  showContact: { type: Boolean, default: null },
 })
+
+const contactVisible = computed(() => (props.showContact === null ? !props.compact : props.showContact))
 
 const store = usePropertyStore()
 const auth = useAuthStore()
@@ -182,7 +186,7 @@ function toggleCompare() {
         </button>
       </div>
 
-      <div v-if="!compact" class="contact-row">
+      <div v-if="contactVisible" class="contact-row">
         <a class="btn btn-whatsapp btn-sm" :href="whatsappHref" @click="trackContact('WHATSAPP', property.id)" target="_blank" rel="noopener">WhatsApp</a>
         <a class="btn btn-outline btn-sm" :href="`tel:${settings.phoneTel}`" @click="trackContact('CALL', property.id)">Call</a>
         <a v-if="emailHref" class="btn btn-outline btn-sm" :href="emailHref" @click="trackContact('EMAIL', property.id)">Email</a>

@@ -37,6 +37,19 @@ const loading = ref(true)
 const error = ref('')
 
 const isRental = computed(() => property.value?.purpose === 'RENT')
+
+/**
+ * Back to wherever the visitor came from (the dashboard, a search, the home
+ * page). Opened from a shared link there is no earlier page on this site, so
+ * it goes to the matching list of properties instead.
+ */
+function goBack() {
+  if (typeof window !== 'undefined' && window.history.state?.back) {
+    router.back()
+  } else {
+    router.push({ name: isRental.value ? 'rent' : 'properties' })
+  }
+}
 const saved = computed(() => (property.value ? store.isFavorite(property.value.id) : false))
 const comparing = computed(() => (property.value ? store.inCompare(property.value.id) : false))
 const visitOpen = ref(false)
@@ -202,6 +215,9 @@ watch(() => route.params.slug, load)
 
     <template v-else-if="property">
       <div class="container">
+        <button type="button" class="back-btn" @click="goBack">
+          <span aria-hidden="true">←</span> Back
+        </button>
         <nav class="crumbs tiny" aria-label="Breadcrumb">
           <RouterLink :to="{ name: 'home' }">Home</RouterLink>
           <span aria-hidden="true">/</span>
@@ -570,6 +586,21 @@ watch(() => route.params.slug, load)
 <style scoped>
 .detail { padding: 20px 0 60px; }
 
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.back-btn:hover { background: var(--brand-50); border-color: var(--brand-700); }
 .crumbs { display: flex; gap: 7px; color: var(--ink-500); margin-bottom: 14px; flex-wrap: wrap; }
 .crumbs a { color: var(--ink-600); }
 
