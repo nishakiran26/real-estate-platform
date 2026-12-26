@@ -740,10 +740,7 @@ func (s *CRMService) Backfill(ctx context.Context) error {
 		for i := range inquiries {
 			in := &inquiries[i]
 			id, pid := in.ID, in.PropertyID
-			budget := ""
-			if in.Budget > 0 {
-				budget = formatRupees(in.Budget)
-			}
+			budget := inquiryBudget(in)
 			if _, err := s.Capture(ctx, LeadCapture{
 				Source: models.LeadSourceProperty, Name: in.Name, Mobile: in.Mobile, Email: in.Email,
 				Requirement: in.ConfigurationLabel, Budget: budget, Message: in.Message,

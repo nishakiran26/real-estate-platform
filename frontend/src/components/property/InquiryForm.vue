@@ -1,8 +1,9 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { publicApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
+import { usePropertyStore } from '@/stores/property'
 import { useSubmit } from '@/composables/useAsync'
 import { CONFIGURATION_OPTIONS, CONSENT_NOTICE } from '@/utils/site'
 
@@ -21,6 +22,10 @@ const emit = defineEmits(['sent'])
 const auth = useAuthStore()
 const ui = useUiStore()
 const sent = ref(false)
+// The budget options are the same as on the searches, from the server.
+const properties = usePropertyStore()
+properties.loadReference()
+const budgetBands = computed(() => properties.budgetRanges)
 
 /** Maps a listing's own configuration name onto the fixed list, if it is on it. */
 function asOption(name) {
@@ -34,7 +39,7 @@ const form = reactive({
   mobile: auth.user?.mobile || '',
   email: auth.user?.email || '',
   configuration: asOption(props.configuration),
-  budget_lakh: '',
+  budget_band: '',
   message: `I am interested in ${props.property.name}. Please share more details.`,
   consent_contact: false,
 })
@@ -46,6 +51,11 @@ watch(
   },
 )
 
+function budgetFields() {
+  const band = form.budget_band === '' ? null : budgetBands.value[Number(form.budget_band)]
+  return band ? { budget: band.min || 0, budget_label: band.label } : { budget: 0 }
+}
+
 const { submit, submitting, error, fieldErrors } = useSubmit(
   () =>
     publicApi.createInquiry({
@@ -55,7 +65,8 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
       email: form.email.trim() || undefined,
       message: form.message.trim(),
       configuration: form.configuration || undefined,
-      budget: Math.round((Number(form.budget_lakh) || 0) * 100000),
+      // The option as picked, for the team, plus its lower end as an amount.
+      ...budgetFields(),
       source: 'WEB',
       consent_contact: form.consent_contact,
     }),
@@ -140,8 +151,11 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
         </label>
 
         <label class="field">
-          <span class="label">Budget (₹ lakh)</span>
-          <input v-model="form.budget_lakh" class="input" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 85" />
+          <span class="label">Budget</span>
+          <select v-model="form.budget_band" class="select">
+            <option value="">Select budget</option>
+            <option v-for="(band, index) in budgetBands" :key="band.label" :value="String(index)">{{ band.label }}</option>
+          </select>
         </label>
       </div>
 

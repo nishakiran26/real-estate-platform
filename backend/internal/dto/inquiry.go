@@ -12,8 +12,11 @@ type CreateInquiryRequest struct {
 	// Configuration is picked from the fixed list (2 BHK, Villa, Plot …).
 	Configuration string  `json:"configuration" validate:"omitempty,max=50"`
 	Budget        float64 `json:"budget" validate:"gte=0"`
-	PreferredTime string  `json:"preferred_time" validate:"omitempty,max=100"`
-	Source        string  `json:"source" validate:"omitempty,max=50"`
+	// BudgetLabel is the budget option picked ("Below 60 Lakh", "1.5 Cr"),
+	// shown to the team as it was chosen.
+	BudgetLabel   string `json:"budget_label" validate:"omitempty,max=50"`
+	PreferredTime string `json:"preferred_time" validate:"omitempty,max=100"`
+	Source        string `json:"source" validate:"omitempty,max=50"`
 	// ConsentContact records that the visitor agreed to be contacted about
 	// this enquiry; it is required for a lead to be stored.
 	ConsentContact bool `json:"consent_contact" validate:"required"`
@@ -30,6 +33,7 @@ type InquiryResponse struct {
 	Message       string           `json:"message"`
 	Configuration string           `json:"configuration,omitempty"`
 	Budget        float64          `json:"budget"`
+	BudgetLabel   string           `json:"budget_label,omitempty"`
 	PreferredTime string           `json:"preferred_time"`
 	// SharedWithClient is shown to administrators, who decide whether the
 	// listing account sees the enquiry.

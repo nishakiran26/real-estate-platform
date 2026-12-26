@@ -79,6 +79,22 @@ function applyBudget(range) {
   draft.max_price = range.max || ''
 }
 
+/** The dropdown's choice: the band the min/max match, else blank. */
+const budgetChoice = computed({
+  get() {
+    const index = store.budgetRanges.findIndex((range) => isBudget(range))
+    return index >= 0 && (draft.min_price || draft.max_price) ? String(index) : ''
+  },
+  set(value) {
+    if (value === '') {
+      draft.min_price = ''
+      draft.max_price = ''
+    } else {
+      applyBudget(store.budgetRanges[Number(value)])
+    }
+  },
+})
+
 function isBudget(range) {
   return (
     String(draft.min_price || '') === String(range.min || '') &&
@@ -160,21 +176,17 @@ function reset() {
     </div>
 
     <div v-else class="field">
-      <span class="label">Budget (₹)</span>
+      <label class="label" for="f-budget">Budget</label>
+      <select id="f-budget" v-model="budgetChoice" class="select">
+        <option value="">Any budget</option>
+        <option v-for="(range, index) in store.budgetRanges" :key="range.label" :value="String(index)">
+          {{ range.label }}
+        </option>
+      </select>
+      <span class="tiny muted mt-1">Or enter your own range (₹)</span>
       <div class="pair">
         <input v-model="draft.min_price" class="input" type="number" min="0" placeholder="Min" />
         <input v-model="draft.max_price" class="input" type="number" min="0" placeholder="Max" />
-      </div>
-      <div class="pill-group mt-1">
-        <button
-          v-for="range in store.budgetRanges"
-          :key="range.label"
-          class="pill"
-          :class="{ active: isBudget(range) }"
-          @click="applyBudget(range)"
-        >
-          {{ range.label }}
-        </button>
       </div>
     </div>
 

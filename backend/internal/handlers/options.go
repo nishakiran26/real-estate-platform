@@ -89,16 +89,20 @@ func sortOptions() []option {
 	}
 }
 
-// budgetRanges are the quick-pick bands used on the hero search, expressed in
-// rupees (1 lakh = 100000, 1 crore = 10000000).
+// budgetRanges is the budget dropdown on every buy search and on the property
+// enquiry form, in rupees (1 lakh = 100000, 1 crore = 10000000). Each step
+// runs up to the next one, so "70 Lakh" finds 70 to 80 lakh.
 func budgetRanges() []rangeOption {
 	return []rangeOption{
-		{"Under 50 Lakh", 0, 5000000},
-		{"50 Lakh - 75 Lakh", 5000000, 7500000},
-		{"75 Lakh - 1 Crore", 7500000, 10000000},
-		{"1 Crore - 1.5 Crore", 10000000, 15000000},
-		{"1.5 Crore - 2.5 Crore", 15000000, 25000000},
-		{"Above 2.5 Crore", 25000000, 0},
+		{"Below 60 Lakh", 0, 6000000},
+		{"60 Lakh", 6000000, 7000000},
+		{"70 Lakh", 7000000, 8000000},
+		{"80 Lakh", 8000000, 10000000},
+		{"1 Cr", 10000000, 15000000},
+		{"1.5 Cr", 15000000, 20000000},
+		{"2 Cr", 20000000, 25000000},
+		{"2.5 Cr", 25000000, 30000000},
+		{"3 Cr and above", 30000000, 0},
 	}
 }
 

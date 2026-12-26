@@ -260,7 +260,7 @@ func ToInquiryResponse(in *models.Inquiry) dto.InquiryResponse {
 		ID: in.ID, PropertyID: in.PropertyID, ClientID: in.ClientID,
 		Name: in.Name, Mobile: in.Mobile, Email: in.Email,
 		Message: in.Message, Status: in.Status, Source: in.Source,
-		Budget: in.Budget, PreferredTime: in.PreferredTime,
+		Budget: in.Budget, BudgetLabel: in.BudgetLabel, PreferredTime: in.PreferredTime,
 		SharedWithClient: in.SharedWithClient,
 		CreatedAt:        formatTime(in.CreatedAt),
 	}

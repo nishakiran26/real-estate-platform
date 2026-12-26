@@ -138,7 +138,7 @@ onMounted(() => {
             <td class="small">{{ lead.property?.name || '-' }}</td>
             <td class="small">
               {{ lead.configuration || 'Any' }}
-              <div v-if="lead.budget" class="tiny muted">{{ formatPrice(lead.budget) }}</div>
+              <div v-if="lead.budget_label || lead.budget" class="tiny muted">{{ lead.budget_label || formatPrice(lead.budget) }}</div>
             </td>
             <td class="tiny">{{ lead.source }}</td>
             <td class="tiny">{{ formatDateTime(lead.created_at) }}</td>

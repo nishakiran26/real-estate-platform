@@ -434,3 +434,33 @@ func (f *fakeSheet) setFail(v bool) {
 	f.fail = v
 	f.mu.Unlock()
 }
+
+// The budget dropdown on the property enquiry form: the team sees the option
+// as it was picked, and the searches offer the same options.
+func TestEnquiryBudgetOptionReachesTheCRM(t *testing.T) {
+	env := setup(t)
+	propertyID, _ := env.publishedSale(t, "75")
+
+	meta := env.do(t, http.MethodGet, "/api/v1/meta", "", nil)
+	bands, _ := meta.Data["budget_ranges"].([]any)
+	if len(bands) != 9 {
+		t.Fatalf("%d budget options, want 9", len(bands))
+	}
+	first, last := bands[0].(map[string]any), bands[8].(map[string]any)
+	if first["label"] != "Below 60 Lakh" || last["label"] != "3 Cr and above" {
+		t.Errorf("budget options run %v to %v", first["label"], last["label"])
+	}
+
+	res := env.do(t, http.MethodPost, "/api/v1/inquiries", "", map[string]any{
+		"property_id": propertyID, "name": "Budget Buyer", "mobile": "9811100075",
+		"budget": 15000000, "budget_label": "1.5 Cr", "consent_contact": true,
+	})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("enquiry: status %d (%s)", res.Status, res.Message)
+	}
+	var budget string
+	env.db.Raw("SELECT budget FROM lead_enquiries ORDER BY id DESC LIMIT 1").Scan(&budget)
+	if budget != "1.5 Cr" {
+		t.Errorf("CRM enquiry budget = %q, want the option picked, 1.5 Cr", budget)
+	}
+}

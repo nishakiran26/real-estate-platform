@@ -91,6 +91,8 @@ type Inquiry struct {
 	// (2 BHK, Villa, Plot), independent of the project's own unit names.
 	ConfigurationLabel string  `gorm:"size:50" json:"configuration_label"`
 	Budget             float64 `gorm:"default:0" json:"budget"`
+	// BudgetLabel is the budget option the visitor picked ("Below 60 Lakh").
+	BudgetLabel string `gorm:"size:50" json:"budget_label"`
 	// SharedWithClient controls whether the listing account sees the lead.
 	// Every enquiry reaches the NestSpace administrators first; they decide
 	// whether to pass it on.

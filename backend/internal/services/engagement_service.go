@@ -118,6 +118,7 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 		Name: strings.TrimSpace(req.Name), Mobile: validators.NormalizeMobile(req.Mobile),
 		Email: strings.ToLower(strings.TrimSpace(req.Email)), Message: req.Message,
 		ConfigurationID: req.ConfigurationID, ConfigurationLabel: label, Budget: req.Budget,
+		BudgetLabel:   strings.TrimSpace(req.BudgetLabel),
 		PreferredTime: req.PreferredTime, SessionID: v.SessionID,
 		Status: "NEW", Source: source, IPAddress: v.IP,
 		// The lead type is derived from the property, never from the caller: a
@@ -134,10 +135,7 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 	// account hears about it only when an administrator passes it on.
 	if s.crm != nil {
 		pid, iid := p.ID, in.ID
-		budget := ""
-		if in.Budget > 0 {
-			budget = formatRupees(in.Budget)
-		}
+		budget := inquiryBudget(in)
 		if _, err := s.crm.Capture(ctx, LeadCapture{
 			Source: models.LeadSourceProperty, Name: in.Name, Mobile: in.Mobile, Email: in.Email,
 			Requirement: label, Budget: budget, Message: in.Message,
@@ -579,6 +577,18 @@ func leadTypeFor(purpose models.PropertyPurpose) models.LeadType {
 
 // formatRupees renders an amount the way an Indian message would read it:
 // thousands for a rent, lakhs and crores for a price.
+// inquiryBudget is the budget as the team should read it: the option the
+// visitor picked, or else the amount they typed.
+func inquiryBudget(in *models.Inquiry) string {
+	if in.BudgetLabel != "" {
+		return in.BudgetLabel
+	}
+	if in.Budget > 0 {
+		return formatRupees(in.Budget)
+	}
+	return ""
+}
+
 func formatRupees(amount float64) string {
 	switch {
 	case amount <= 0:
