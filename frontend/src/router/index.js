@@ -26,12 +26,13 @@ const routes = [
         name: 'compare',
         component: () => import('@/views/public/CompareView.vue'),
         // Comparing needs a login; visitors come back here after it.
-        meta: { title: 'Compare properties', requiresAuth: true },
+        meta: { title: 'Compare properties', requiresAuth: true, backFallback: { name: 'properties' } },
       },
       {
         path: 'properties/:slug',
         name: 'property-detail',
         component: () => import('@/views/public/PropertyDetailView.vue'),
+        meta: { backFallback: { name: 'properties' } },
       },
       {
         path: 'city/:citySlug',

@@ -1,5 +1,6 @@
 <script setup>
 import BrandLogo from '@/components/layout/BrandLogo.vue'
+import BackButton from '@/components/common/BackButton.vue'
 import { RouterView } from 'vue-router'
 </script>
 
@@ -26,6 +27,7 @@ import { RouterView } from 'vue-router'
 
     <main class="form-side">
       <div class="form-wrap">
+        <BackButton class="auth-back" />
         <RouterView />
       </div>
     </main>
@@ -90,6 +92,7 @@ import { RouterView } from 'vue-router'
   background: var(--ink-50);
 }
 .form-wrap { width: 100%; max-width: 440px; }
+.auth-back { margin-bottom: 14px; }
 
 @media (max-width: 940px) {
   .auth-shell { grid-template-columns: 1fr; }

@@ -3,6 +3,7 @@ import BrandLogo from '@/components/layout/BrandLogo.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
 import UserMenu from '@/components/layout/UserMenu.vue'
 import CompareTray from '@/components/property/CompareTray.vue'
+import BackButton from '@/components/common/BackButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -17,6 +18,15 @@ const sidebarOpen = ref(false)
 // Properties picked for comparison on the dashboard show in the same tray as
 // on the public site, with its Compare button.
 const properties = usePropertyStore()
+
+// Back on every dashboard page but the start page; with no earlier page it
+// goes to the start page of this account's dashboard.
+const DASHBOARD_HOMES = ['admin-dashboard', 'client-dashboard', 'customer-dashboard']
+const showBack = computed(() => !DASHBOARD_HOMES.includes(route.name))
+const backFallback = computed(() => {
+  const home = DASHBOARD_HOMES.find((name) => name.split('-')[0] === String(route.name || '').split('-')[0])
+  return { name: home || 'home' }
+})
 
 /**
  * One shell serves all three consoles; the navigation is derived from the
@@ -228,6 +238,7 @@ async function logout() {
         <button class="burger only-mobile" aria-label="Menu" @click="sidebarOpen = !sidebarOpen">
           ☰
         </button>
+        <BackButton v-if="showBack" :fallback="backFallback" />
         <h2 class="page-title">{{ route.meta.title || consoleName }}</h2>
         <NotificationBell v-if="auth.isAdmin" />
         <div class="user">
