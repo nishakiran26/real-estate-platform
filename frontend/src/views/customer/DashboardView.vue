@@ -21,10 +21,11 @@ onMounted(run)
       <p class="muted small">Your shortlist and recommendations in one place.</p>
 
       <div class="grid grid-3 mt-2">
-        <StatTile label="Saved properties" :value="data?.saved_properties || 0" />
-        <StatTile label="Recently viewed" :value="data?.recently_viewed_count || 0" />
+        <StatTile label="Saved properties" :value="data?.saved_properties || 0" :to="{ name: 'customer-saved' }" />
+        <StatTile label="Recently viewed" :value="data?.recently_viewed_count || 0" :to="{ name: 'customer-recent' }" />
         <StatTile
           label="Unread notifications"
+          :to="{ name: 'customer-notifications' }"
           :value="data?.unread_notifications || 0"
           :tone="data?.unread_notifications ? 'warning' : 'default'"
         />

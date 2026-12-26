@@ -127,6 +127,7 @@ const sections = computed(() => {
         { name: 'customer-visits', label: 'My visits', icon: '⌚' },
         { name: 'customer-saved-searches', label: 'Saved searches', icon: '🔔' },
         { name: 'customer-recent', label: 'Recently viewed', icon: '◷' },
+        { name: 'customer-notifications', label: 'Notifications', icon: '✉' },
       ],
     },
     // The dashboard follows what the customer said they are here for, so both
