@@ -100,7 +100,7 @@ running the backend when you test a mobile OTP login or a password reset.
 ## What you get out of the box
 
 Seeding creates three Pune builders with six published RERA-registered projects
-across Baner, Wakad, Hinjawadi, Kharadi, Viman Nagar and Hadapsar, plus an
+across Baner, Wakad, Hinjewadi, Kharadi, Viman Nagar and Hadapsar, plus an
 individual owner letting two flats, cities, localities, 16 amenities, homepage
 banners and the informational pages (including the RERA disclaimer). A fresh
 install has something to browse on both the Buy and the Rent pages immediately.

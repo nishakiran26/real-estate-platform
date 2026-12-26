@@ -32,6 +32,9 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 	if err := seedAmenities(db); err != nil {
 		return err
 	}
+	if err := RenameHinjewadi(db); err != nil {
+		return err
+	}
 	if err := seedCities(db); err != nil {
 		return err
 	}
@@ -51,7 +54,21 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 	return seedBanners(db)
 }
 
-// PuneLocalityPriority puts Kharadi first and Hinjawadi second among Pune's
+// RenameHinjewadi spells Pune's Hinjawadi as NestSpace does, Hinjewadi, in a
+// database seeded with the old spelling. The row is renamed in place, so its
+// listings, saved searches and preferences keep pointing at it; old links
+// with the old spelling still open the page (the frontend matches both).
+// It must run before seedCities, which would otherwise add a second row.
+func RenameHinjewadi(db *gorm.DB) error {
+	return db.Exec(`UPDATE localities l
+		JOIN cities c ON c.id = l.city_id AND c.slug = 'pune'
+		SET l.name = 'Hinjewadi', l.slug = 'hinjewadi'
+		WHERE l.slug = 'hinjawadi' AND l.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM (SELECT slug, city_id FROM localities) x
+			WHERE x.slug = 'hinjewadi' AND x.city_id = l.city_id)`).Error
+}
+
+// PuneLocalityPriority puts Kharadi first and Hinjewadi second among Pune's
 // localities, once: a marker in site_settings records that it has run, so an
 // order the administrator sets afterwards is never overwritten.
 func PuneLocalityPriority(db *gorm.DB) error {
@@ -63,7 +80,7 @@ func PuneLocalityPriority(db *gorm.DB) error {
 	if done > 0 {
 		return nil
 	}
-	order := []string{"kharadi", "hinjawadi", "baner", "wakad", "viman-nagar"}
+	order := []string{"kharadi", "hinjewadi", "baner", "wakad", "viman-nagar"}
 	for i, slug := range order {
 		if err := db.Exec(`UPDATE localities SET display_order = ?, is_popular = TRUE
 			WHERE slug = ? AND city_id = (SELECT id FROM cities WHERE slug = 'pune' AND deleted_at IS NULL)`,
@@ -207,9 +224,9 @@ func seedCities(db *gorm.DB) error {
 				IsLive: true, // the launch city; the others show as "Upcoming soon"
 			},
 			localities: []models.Locality{
-				// NestSpace's focus: Kharadi first, then Hinjawadi.
+				// NestSpace's focus: Kharadi first, then Hinjewadi.
 				{Name: "Kharadi", Pincode: "411014", Latitude: 18.5515, Longitude: 73.9430, AvgPricePerSqft: 12200, IsPopular: true, DisplayOrder: 1},
-				{Name: "Hinjawadi", Pincode: "411057", Latitude: 18.5913, Longitude: 73.7389, AvgPricePerSqft: 8900, IsPopular: true, DisplayOrder: 2},
+				{Name: "Hinjewadi", Pincode: "411057", Latitude: 18.5913, Longitude: 73.7389, AvgPricePerSqft: 8900, IsPopular: true, DisplayOrder: 2},
 				{Name: "Baner", Pincode: "411045", Latitude: 18.5590, Longitude: 73.7868, AvgPricePerSqft: 11500, IsPopular: true, DisplayOrder: 3},
 				{Name: "Wakad", Pincode: "411057", Latitude: 18.5975, Longitude: 73.7628, AvgPricePerSqft: 9800, IsPopular: true, DisplayOrder: 4},
 				{Name: "Viman Nagar", Pincode: "411014", Latitude: 18.5679, Longitude: 73.9143, AvgPricePerSqft: 13000, IsPopular: true, DisplayOrder: 5},
@@ -267,7 +284,7 @@ func seedBanners(db *gorm.DB) error {
 	banners := []models.HomeBanner{
 		{
 			Title: "Find your RERA-registered home in Pune", Position: 1, IsActive: true,
-			Subtitle: "Verified projects from trusted builders across Baner, Wakad, Hinjawadi and Kharadi",
+			Subtitle: "Verified projects from trusted builders across Baner, Wakad, Hinjewadi and Kharadi",
 			ImageURL: imgBannerCity,
 			CTAText:  "Explore projects", CTALink: "/properties?city=pune",
 		},

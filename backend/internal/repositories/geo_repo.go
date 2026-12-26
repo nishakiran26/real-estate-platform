@@ -185,7 +185,7 @@ func (r *geoRepo) ListLocalities(ctx context.Context, cityID uint, popularOnly b
 	}
 	var list []models.Locality
 	// The popular localities come first, in the order the administrator set
-	// (Kharadi, then Hinjawadi, in Pune); the rest follow A–Z, which is what
+	// (Kharadi, then Hinjewadi, in Pune); the rest follow A–Z, which is what
 	// a visitor scanning a long list expects.
 	err := q.Preload("City").
 		Order("localities.is_popular DESC").

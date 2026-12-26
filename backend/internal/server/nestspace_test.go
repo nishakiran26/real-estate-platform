@@ -320,7 +320,7 @@ func TestLocalitiesArePopularFirstThenAlphabetical(t *testing.T) {
 		env.db.Create(&models.Locality{CityID: cityID, Name: name, Slug: "x-" + name, DisplayOrder: 1})
 	}
 	res := env.do(t, http.MethodGet, fmt.Sprintf("/api/v1/localities?city_id=%d", cityID), "", nil)
-	// The popular localities lead (Kharadi, then Hinjawadi, in Pune); every
+	// The popular localities lead (Kharadi, then Hinjewadi, in Pune); every
 	// other locality follows in A–Z order.
 	var names []string
 	popularDone := false

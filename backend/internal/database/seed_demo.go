@@ -430,19 +430,19 @@ func demoBuilders() []demoBuilder {
 		{
 			email: "connect@skylinehabitats.example", mobile: "9000000003",
 			ownerName: "Meera Kulkarni", companyName: "Skyline Habitats",
-			companyDesc: "Boutique developer focused on IT-corridor housing in Hinjawadi and Kharadi.",
+			companyDesc: "Boutique developer focused on IT-corridor housing in Hinjewadi and Kharadi.",
 			reraRegNo:   "A52100000002",
 			projects: []demoProject{
 				{
 					name:   "Skyline Elmwood",
 					images: gallery(imgTower3), propertyType: models.PropertyTypeFlat,
 					construction: models.ConstructionUnderConstruction,
-					citySlug:     "pune", localitySlug: "hinjawadi",
-					address: "Phase 2, Hinjawadi Rajiv Gandhi Infotech Park",
+					citySlug:     "pune", localitySlug: "hinjewadi",
+					address: "Phase 2, Hinjewadi Rajiv Gandhi Infotech Park",
 					pincode: "411057", latitude: 18.5908, longitude: 73.7385,
 					possessionIn: 24, reraNumber: "P52100052117", reraAuthority: authority,
 					reraVerified: true, featured: true,
-					description: "1, 2 and 3 BHK flats built for the Hinjawadi IT corridor, with a " +
+					description: "1, 2 and 3 BHK flats built for the Hinjewadi IT corridor, with a " +
 						"dedicated shuttle bay and co-working lounge inside the society.",
 					amenitySlugs: []string{"swimming-pool", "gymnasium", "indoor-games", "24x7-security",
 						"covered-parking", "fire-fighting-system", "multipurpose-hall"},
@@ -585,14 +585,14 @@ func demoOwner() demoBuilder {
 				},
 			},
 			{
-				name:         "1 BHK near Hinjawadi Phase 1",
+				name:         "1 BHK near Hinjewadi Phase 1",
 				propertyType: models.PropertyTypeFlat,
 				construction: models.ConstructionReadyToMove,
-				citySlug:     "pune", localitySlug: "hinjawadi",
-				address: "Lakeview Society, Hinjawadi Phase 1", pincode: "411057",
+				citySlug:     "pune", localitySlug: "hinjewadi",
+				address: "Lakeview Society, Hinjewadi Phase 1", pincode: "411057",
 				latitude: 18.5913, longitude: 73.7389,
 				description: "A compact fully furnished 1 BHK ten minutes from the Phase 1 IT park. " +
-					"Suited to someone working in Hinjawadi who would rather not commute.",
+					"Suited to someone working in Hinjewadi who would rather not commute.",
 				amenitySlugs: []string{"lift", "security", "parking"},
 				configurations: []demoConfiguration{
 					{name: "1 BHK", carpet: 480, builtUp: 560, superBuilt: 620,

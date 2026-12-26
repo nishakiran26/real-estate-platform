@@ -129,7 +129,7 @@ function localityLink(locality) {
   return { name: localityRoute, params: { citySlug: filters.city || 'pune', localitySlug: locality.slug } }
 }
 
-// "Hinjewadi" and "Hinjawadi" are the same place: a link with the other
+// "Hinjawadi" and "Hinjewadi" are the same place: a link with the other
 // spelling opens the real page instead of an empty one.
 function skeleton(slug) {
   return String(slug).toLowerCase().replace(/[^a-z]/g, '').replace(/[aeiouy]/g, '')

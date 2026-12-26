@@ -7,7 +7,7 @@ import { usePropertyStore } from '@/stores/property'
 
 const LISTINGS = {
   kharadi: [{ id: 1, title: 'Kharadi Heights', locality: 'Kharadi' }],
-  hinjawadi: [{ id: 2, title: 'Hinjawadi Greens', locality: 'Hinjawadi' }],
+  hinjewadi: [{ id: 2, title: 'Hinjewadi Greens', locality: 'Hinjewadi' }],
 }
 
 vi.mock('@/services/http', () => ({ configureAuth: vi.fn() }))
@@ -21,10 +21,10 @@ vi.mock('@/services/api', () => ({
           { id: 1, name: 'Pune', slug: 'pune', is_live: true },
           { id: 2, name: 'Mumbai', slug: 'mumbai', is_live: false },
         ],
-        // Deliberately out of order: the store puts Kharadi, then Hinjawadi, first.
+        // Deliberately out of order: the store puts Kharadi, then Hinjewadi, first.
         localities: [
           { id: 10, city_id: 1, name: 'Baner', slug: 'baner', is_popular: true, display_order: 3 },
-          { id: 11, city_id: 1, name: 'Hinjawadi', slug: 'hinjawadi', is_popular: true, display_order: 2 },
+          { id: 11, city_id: 1, name: 'Hinjewadi', slug: 'hinjewadi', is_popular: true, display_order: 2 },
           { id: 12, city_id: 1, name: 'Kharadi', slug: 'kharadi', is_popular: true, display_order: 1 },
           { id: 13, city_id: 1, name: 'Aundh', slug: 'aundh', is_popular: false, display_order: 100 },
           { id: 14, city_id: 1, name: 'Viman Nagar', slug: 'viman-nagar', is_popular: true, display_order: 5 },
@@ -89,13 +89,13 @@ describe('Locality pages', () => {
   })
 
   it('switches to rent in the same locality without choosing it again', async () => {
-    const { wrapper, router } = await open('/city/pune/hinjawadi?configuration=2-bhk')
+    const { wrapper, router } = await open('/city/pune/hinjewadi?configuration=2-bhk')
     const rent = wrapper.find('[data-test="switch-rent"]')
-    expect(rent.attributes('href')).toBe('/rent/pune/hinjawadi?configuration=2-bhk')
+    expect(rent.attributes('href')).toBe('/rent/pune/hinjewadi?configuration=2-bhk')
     await rent.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('rent-locality')
-    expect(router.currentRoute.value.params.localitySlug).toBe('hinjawadi')
+    expect(router.currentRoute.value.params.localitySlug).toBe('hinjewadi')
   })
 
   it('says plainly when a locality has nothing and offers other Pune locations', async () => {
@@ -105,23 +105,23 @@ describe('Locality pages', () => {
     expect(empty.text()).toContain('No properties currently available in this location')
     const links = empty.findAll('.place-chip').map((a) => a.text())
     expect(links[0]).toBe('Kharadi')
-    expect(links[1]).toBe('Hinjawadi')
+    expect(links[1]).toBe('Hinjewadi')
     expect(links).not.toContain('Baner')
     expect(links).not.toContain('Powai')
   })
 
-  it('opens the right page for the other spelling of Hinjawadi', async () => {
-    const { router, wrapper } = await open('/city/pune/hinjewadi')
+  it('opens the Hinjewadi page for the old spelling Hinjawadi', async () => {
+    const { router, wrapper } = await open('/city/pune/hinjawadi')
     await flushPromises()
-    expect(router.currentRoute.value.params.localitySlug).toBe('hinjawadi')
-    expect(wrapper.find('[data-test="listing-heading"]').text()).toBe('Properties in Hinjawadi, Pune')
+    expect(router.currentRoute.value.params.localitySlug).toBe('hinjewadi')
+    expect(wrapper.find('[data-test="listing-heading"]').text()).toBe('Properties in Hinjewadi, Pune')
   })
 
-  it('puts Kharadi first, then Hinjawadi, then the rest', async () => {
+  it('puts Kharadi first, then Hinjewadi, then the rest', async () => {
     await open('/city/pune/kharadi')
     const store = usePropertyStore()
     expect(store.localitiesForCity('pune').map((l) => l.slug)).toEqual([
-      'kharadi', 'hinjawadi', 'baner', 'viman-nagar', 'aundh',
+      'kharadi', 'hinjewadi', 'baner', 'viman-nagar', 'aundh',
     ])
   })
 })

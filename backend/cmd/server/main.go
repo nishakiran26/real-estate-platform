@@ -105,7 +105,11 @@ func prepareSchema(db *gorm.DB, cfg *config.Config) error {
 	if err := database.MigrateListerRoles(db); err != nil {
 		return err
 	}
-	// Kharadi first, then Hinjawadi, in an existing database too (once).
+	// Hinjewadi spelt as NestSpace spells it, then Kharadi first and
+	// Hinjewadi second, in an existing database too.
+	if err := database.RenameHinjewadi(db); err != nil {
+		return err
+	}
 	return database.PuneLocalityPriority(db)
 }
 

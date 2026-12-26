@@ -15,12 +15,12 @@ vi.mock('@/services/api', () => {
     },
   }
 })
-// Already in store order: Kharadi first, then Hinjawadi.
+// Already in store order: Kharadi first, then Hinjewadi.
 const storeState = {
   cities: [{ id: 1, name: 'Pune', slug: 'pune', is_live: true }, { id: 2, name: 'Mumbai', slug: 'mumbai', is_live: false }],
   localities: [
     { id: 12, city_id: 1, name: 'Kharadi', slug: 'kharadi', is_popular: true },
-    { id: 11, city_id: 1, name: 'Hinjawadi', slug: 'hinjawadi', is_popular: true },
+    { id: 11, city_id: 1, name: 'Hinjewadi', slug: 'hinjewadi', is_popular: true },
     { id: 20, city_id: 2, name: 'Powai', slug: 'powai', is_popular: true },
     { id: 13, city_id: 1, name: 'Aundh', slug: 'aundh', is_popular: false },
   ],
@@ -56,9 +56,9 @@ describe('Homepage action cards', () => {
   it('links each locality chip to its own listing page, Kharadi first', async () => {
     const { wrapper } = await mountHome()
     const chips = wrapper.findAll('.quick-links .quick-chip')
-    expect(chips.map((c) => c.text())).toEqual(['Kharadi', 'Hinjawadi'])
+    expect(chips.map((c) => c.text())).toEqual(['Kharadi', 'Hinjewadi'])
     expect(chips[0].attributes('href')).toBe('/city/pune/kharadi')
-    expect(chips[1].attributes('href')).toBe('/city/pune/hinjawadi')
+    expect(chips[1].attributes('href')).toBe('/city/pune/hinjewadi')
   })
 
   it('shows the four cards in the order asked for', async () => {

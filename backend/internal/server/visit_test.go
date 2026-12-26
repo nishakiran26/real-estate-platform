@@ -9,9 +9,10 @@ import (
 	"github.com/rera/property-platform/backend/internal/models"
 )
 
-func tomorrow() string  { return time.Now().AddDate(0, 0, 1).Format("2006-01-02") }
-func nextWeek() string  { return time.Now().AddDate(0, 0, 7).Format("2006-01-02") }
-func yesterday() string { return time.Now().AddDate(0, 0, -1).Format("2006-01-02") }
+// Dates as a customer in India sees them.
+func tomorrow() string  { return time.Now().In(ist).AddDate(0, 0, 1).Format("2006-01-02") }
+func nextWeek() string  { return time.Now().In(ist).AddDate(0, 0, 7).Format("2006-01-02") }
+func yesterday() string { return time.Now().In(ist).AddDate(0, 0, -1).Format("2006-01-02") }
 
 // publishedRental returns a live rental plus its owner's token, which most of
 // the visit tests need as their starting point.

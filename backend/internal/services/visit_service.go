@@ -73,8 +73,10 @@ func (s *VisitService) Request(ctx context.Context, req dto.CreateVisitRequest, 
 	if err != nil {
 		return nil, Invalid("Enter a valid visit date")
 	}
-	// Compare against the start of today so a request for later today is valid.
-	today := time.Now().Truncate(24 * time.Hour)
+	// Compare calendar dates in India time, so a request for later today is
+	// valid and yesterday is refused. (Truncating to 24 hours works in UTC,
+	// which let yesterday through between midnight and 05:30 in India.)
+	today, _ := time.Parse("2006-01-02", time.Now().In(crmZone).Format("2006-01-02"))
 	if visitDate.Before(today) {
 		return nil, Invalid("Choose a visit date that has not already passed")
 	}
