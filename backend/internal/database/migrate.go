@@ -109,6 +109,10 @@ func AutoMigrate(db *gorm.DB) error {
 		return fmt.Errorf("capitalise listing titles: %w", err)
 	}
 
+	if err := backfillConfigurationTypes(db); err != nil {
+		return err
+	}
+
 	// The site was renamed to NestSpace; page titles seeded under the old name
 	// are stored rows, so they are renamed in place. Harmless once done.
 	if err := db.Exec(`UPDATE static_pages SET meta_title = REPLACE(meta_title, 'RERA Property Platform', 'NestSpace')
@@ -116,6 +120,36 @@ func AutoMigrate(db *gorm.DB) error {
 		return fmt.Errorf("rename page titles: %w", err)
 	}
 	return createCompositeIndexes(db)
+}
+
+// backfillConfigurationTypes gives units saved before the configuration master
+// list their configuration, worked out from the unit's name, its bedroom count
+// or the listing's property type. Names, prices and every other detail are
+// left as they are. Only units without a configuration are read, so once done
+// it costs one empty query; a unit nothing fits stays as it is.
+func backfillConfigurationTypes(db *gorm.DB) error {
+	type unit struct {
+		ID           uint
+		Name         string
+		Bedrooms     int
+		PropertyType models.PropertyType
+	}
+	var units []unit
+	if err := db.Raw(`SELECT pc.id, pc.name, pc.bedrooms, p.property_type
+		FROM property_configurations pc JOIN properties p ON p.id = pc.property_id
+		WHERE (pc.config_type IS NULL OR pc.config_type = '') AND pc.deleted_at IS NULL`).Scan(&units).Error; err != nil {
+		return fmt.Errorf("read units without a configuration: %w", err)
+	}
+	for _, u := range units {
+		option, ok := models.GuessConfiguration(u.Name, u.Bedrooms, u.PropertyType)
+		if !ok {
+			continue
+		}
+		if err := db.Exec("UPDATE property_configurations SET config_type = ? WHERE id = ?", option.Code, u.ID).Error; err != nil {
+			return fmt.Errorf("set configuration of unit %d: %w", u.ID, err)
+		}
+	}
+	return nil
 }
 
 // moveLeadsIntoCRM brings general enquiries saved before the CRM onto its

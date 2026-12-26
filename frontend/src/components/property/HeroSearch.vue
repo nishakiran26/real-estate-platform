@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePropertyStore } from '@/stores/property'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 const store = usePropertyStore()
 const router = useRouter()
@@ -23,7 +24,7 @@ watch(
 )
 
 const locality = ref('')
-const bhk = ref('')
+const configuration = ref('')
 const budget = ref('')
 const keyword = ref('')
 
@@ -45,7 +46,7 @@ function submit() {
   const query = {}
   if (city.value) query.city = city.value
   if (locality.value) query.locality = locality.value
-  if (bhk.value) query.bhk = bhk.value
+  if (configuration.value) query.configuration = configuration.value
   if (keyword.value.trim()) query.q = keyword.value.trim()
 
   // Presets carry both ends of the band; an open-ended top is omitted.
@@ -114,13 +115,8 @@ function submit() {
       </label>
 
       <label class="cell">
-        <span class="cell-label">Bedrooms</span>
-        <select v-model="bhk" class="cell-input">
-          <option value="">Any</option>
-          <option v-for="option in [1, 2, 3, 4, 5]" :key="option" :value="option">
-            {{ option }} BHK
-          </option>
-        </select>
+        <span class="cell-label">Configuration</span>
+        <ConfigurationSelect v-model="configuration" plain class="cell-input" />
       </label>
 
       <label class="cell">

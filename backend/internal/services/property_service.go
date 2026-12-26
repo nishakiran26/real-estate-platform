@@ -435,9 +435,9 @@ func (s *PropertyService) create(ctx context.Context, clientID, userID uint, req
 	if !isProject {
 		// Owner and broker listing titles are always shown in capitals.
 		name = strings.ToUpper(name)
-		if err := checkConfigurationNames(req.Configurations, nil); err != nil {
-			return nil, err
-		}
+	}
+	if err := normaliseConfigurations(req.Configurations, nil, isProject, models.PropertyType(req.PropertyType)); err != nil {
+		return nil, err
 	}
 	tags, err := constructionTags(req.ConstructionStatus, req.ConstructionTags, asAdmin && req.ConstructionTagsOverride)
 	if err != nil {
@@ -655,12 +655,10 @@ func (s *PropertyService) applyUpdate(ctx context.Context, p *models.Property, r
 		if err := validatePurposePayload(p.Purpose, req.Configurations, req.Rental); err != nil {
 			return repositories.PropertyWrite{}, err
 		}
-		if !p.IsProject {
-			// Names already on the listing stay valid, so an older listing can
-			// still be edited.
-			if err := checkConfigurationNames(req.Configurations, p.Configurations); err != nil {
-				return repositories.PropertyWrite{}, err
-			}
+		// Names already on the listing stay valid, so an older listing can
+		// still be edited.
+		if err := normaliseConfigurations(req.Configurations, p.Configurations, p.IsProject, p.PropertyType); err != nil {
+			return repositories.PropertyWrite{}, err
 		}
 		configs = toConfigModels(req.Configurations)
 	}
@@ -864,6 +862,7 @@ func (s *PropertyService) buildFilter(q dto.PropertyListQuery, statuses []models
 		MinPrice:           q.MinPrice, MaxPrice: q.MaxPrice,
 		MinArea: q.MinArea, MaxArea: q.MaxArea,
 		BHK:         q.BHK,
+		ConfigType:  configFilterCode(q.Configuration),
 		BuilderName: q.Builder,
 		Search:      strings.TrimSpace(q.Search),
 		SortBy:      q.SortBy, SortOrder: q.SortOrder,
@@ -1049,7 +1048,7 @@ func toConfigModels(reqs []dto.ConfigurationRequest) []models.PropertyConfigurat
 			availability = "AVAILABLE"
 		}
 		out = append(out, models.PropertyConfiguration{
-			Name: c.Name, CarpetArea: c.CarpetArea, BuiltUpArea: c.BuiltUpArea,
+			Name: c.Name, ConfigType: c.ConfigurationType, CarpetArea: c.CarpetArea, BuiltUpArea: c.BuiltUpArea,
 			SuperBuiltUpArea: c.SuperBuiltUpArea,
 			Bedrooms:         c.Bedrooms, Bathrooms: c.Bathrooms, Balconies: c.Balconies,
 			Price: c.Price, MinPrice: c.MinPrice, MaxPrice: c.MaxPrice,
@@ -1174,7 +1173,7 @@ func searchCacheKey(q dto.PropertyListQuery) string {
 		q.PropertyType, q.ConstructionStatus,
 		q.MinPrice, q.MaxPrice, q.MinArea, q.MaxArea, q.BHK,
 		q.Amenities, q.Builder, q.PossessionBefore, q.Featured, q.RERAVerified,
-		q.Search+"|"+q.SortBy+"|"+q.SortOrder, q.Page, q.PerPage,
+		q.Search+"|"+q.SortBy+"|"+q.SortOrder+"|"+q.Configuration, q.Page, q.PerPage,
 		q.MinRent, q.MaxRent, q.Furnishing, q.TenantPreference, q.PetAllowed, q.AvailableFrom)
 }
 
@@ -1216,26 +1215,57 @@ func validatePurposePayload(purpose models.PropertyPurpose, configs []dto.Config
 	return nil
 }
 
-// ConfigurationOptions is the fixed list an owner or broker picks a unit
-// type from, replacing a free-text name.
-var ConfigurationOptions = []string{
-	"1 BHK", "2 BHK", "2.5 BHK", "3 BHK", "3.5 BHK", "4 BHK", "4.5 BHK", "5 BHK",
-	"Bungalow", "Villa", "Plot",
+// configFilterCode turns the configuration search parameter into a master
+// code. A value that is not on the list matches nothing rather than being
+// ignored, so a bad link never shows unrelated listings.
+func configFilterCode(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.EqualFold(value, "any") {
+		return ""
+	}
+	if o, ok := models.ConfigurationFor(value); ok {
+		return o.Code
+	}
+	return "-"
 }
 
-// checkConfigurationNames requires each unit to be one of the fixed options.
-// Names already saved on the listing are accepted too.
-func checkConfigurationNames(configs []dto.ConfigurationRequest, existing []models.PropertyConfiguration) error {
-	allowed := map[string]bool{}
-	for _, name := range ConfigurationOptions {
-		allowed[strings.ToLower(name)] = true
-	}
+// normaliseConfigurations gives every unit its configuration from the master
+// list, from the code sent or else the name. Owner and broker units always
+// carry the configuration's label as their name; a builder project keeps a
+// name of its own. A BHK configuration sets the bedroom count, a plot has
+// none, and for villas and other independent homes the count is optional.
+// Units already saved on the listing under an older name stay valid.
+func normaliseConfigurations(configs []dto.ConfigurationRequest, existing []models.PropertyConfiguration, isProject bool, propertyType models.PropertyType) error {
+	kept := map[string]bool{}
 	for _, c := range existing {
-		allowed[strings.ToLower(strings.TrimSpace(c.Name))] = true
+		kept[strings.ToLower(strings.TrimSpace(c.Name))] = true
 	}
-	for _, c := range configs {
-		if !allowed[strings.ToLower(strings.TrimSpace(c.Name))] {
-			return Invalid("Choose the configuration from the list (" + strings.Join(ConfigurationOptions, ", ") + ")")
+	for i := range configs {
+		c := &configs[i]
+		c.Name = strings.TrimSpace(c.Name)
+		option, ok := models.ConfigurationByCode(c.ConfigurationType)
+		if !ok && c.ConfigurationType == "" {
+			option, ok = models.ConfigurationByLabel(c.Name)
+		}
+		if !ok {
+			if c.ConfigurationType == "" && c.Name != "" && kept[strings.ToLower(c.Name)] {
+				// An older unit: keep its name and work its configuration out.
+				if guess, found := models.GuessConfiguration(c.Name, c.Bedrooms, propertyType); found {
+					c.ConfigurationType = guess.Code
+				}
+				continue
+			}
+			return Invalid(fmt.Sprintf("Unit %d: choose the configuration from the list (1 RK … 6+ BHK, Villa, Bungalow, Residential Plot …)", i+1))
+		}
+		c.ConfigurationType = option.Code
+		if !isProject || c.Name == "" {
+			c.Name = option.Label
+		}
+		switch {
+		case option.IsBHK():
+			c.Bedrooms = option.Bedrooms
+		case option.IsLand():
+			c.Bedrooms, c.Bathrooms, c.Balconies = 0, 0, 0
 		}
 	}
 	return nil

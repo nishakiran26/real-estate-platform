@@ -110,8 +110,12 @@ func (s *EngagementService) CreateInquiry(ctx context.Context, req dto.CreateInq
 		source = "WEB"
 	}
 	label := strings.TrimSpace(req.Configuration)
-	if label != "" && !isConfigurationOption(label) {
-		return nil, Invalid("Choose the configuration from the list")
+	if label != "" {
+		option, ok := models.ConfigurationFor(label)
+		if !ok {
+			return nil, Invalid("Choose the configuration from the list")
+		}
+		label = option.Label
 	}
 	in := &models.Inquiry{
 		PropertyID: p.ID, ClientID: p.ClientID, UserID: v.UserID,
@@ -252,14 +256,11 @@ func (s *EngagementService) emailAdminsOfInquiry(ctx context.Context, p *models.
 	}()
 }
 
-// isConfigurationOption reports whether label is one of the fixed choices.
+// isConfigurationOption reports whether label is on the configuration master
+// list.
 func isConfigurationOption(label string) bool {
-	for _, option := range ConfigurationOptions {
-		if strings.EqualFold(option, label) {
-			return true
-		}
-	}
-	return false
+	_, ok := models.ConfigurationByLabel(label)
+	return ok
 }
 
 // ListInquiriesForAdmin returns every lead in the system.

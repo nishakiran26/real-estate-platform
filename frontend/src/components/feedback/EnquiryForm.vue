@@ -3,7 +3,8 @@ import { reactive, ref } from 'vue'
 import { publicApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSubmit } from '@/composables/useAsync'
-import { CONFIGURATION_OPTIONS, CONSENT_NOTICE, ENQUIRY_BUDGETS, REQUIREMENT_OPTIONS } from '@/utils/site'
+import { CONSENT_NOTICE, ENQUIRY_BUDGETS } from '@/utils/site'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 /**
  * The one general enquiry form, used by the homepage popup, the contact page
@@ -100,19 +101,8 @@ function submit() {
 
     <div v-if="withBudget" class="field">
       <span class="label">Looking for <span class="req">*</span></span>
-      <div class="chips" role="radiogroup">
-        <button
-          v-for="option in REQUIREMENT_OPTIONS"
-          :key="option"
-          type="button"
-          class="chip"
-          :class="{ active: form.requirement === option }"
-          role="radio"
-          :aria-checked="form.requirement === option"
-          @click="form.requirement = option"
-        >
-          {{ option }}
-        </button>
+      <div>
+        <ConfigurationSelect v-model="form.requirement" value-field="label" any-label="Select configuration" required />
       </div>
     </div>
 
@@ -160,10 +150,7 @@ function submit() {
     <template v-if="withDetails">
       <label class="field">
         <span class="label">Property configuration</span>
-        <select v-model="form.requirement" class="select">
-          <option value="">Any</option>
-          <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
-        </select>
+        <ConfigurationSelect v-model="form.requirement" value-field="label" />
       </label>
       <label class="field">
         <span class="label">Preferred location</span>

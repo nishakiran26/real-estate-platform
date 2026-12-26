@@ -59,7 +59,9 @@ type CustomerPreferenceRequest struct {
 	MaxBudget         float64 `json:"max_budget" validate:"gte=0"`
 	PropertyType      string  `json:"property_type" validate:"omitempty,max=50"`
 	BHK               int     `json:"bhk" validate:"gte=0,lte=20"`
-	Purpose           string  `json:"purpose" validate:"omitempty,oneof=BUY INVEST RENT"`
+	// Configuration is a code from the configuration master list.
+	Configuration string `json:"configuration" validate:"omitempty,max=40"`
+	Purpose       string `json:"purpose" validate:"omitempty,oneof=BUY INVEST RENT"`
 
 	// Intents are pointers so an omitted field keeps its stored value. They are
 	// what decides which catalogue the dashboard recommends from, and a form
@@ -81,6 +83,7 @@ type CustomerPreferenceResponse struct {
 	MaxBudget         float64 `json:"max_budget"`
 	PropertyType      string  `json:"property_type"`
 	BHK               int     `json:"bhk"`
+	Configuration     string  `json:"configuration"`
 	Purpose           string  `json:"purpose"`
 
 	LookingToBuy  bool `json:"looking_to_buy"`

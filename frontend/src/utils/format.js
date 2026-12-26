@@ -104,6 +104,19 @@ export function humanise(value) {
     .join(' ')
 }
 
+/**
+ * A listing's configurations for its card: BHK types share one "BHK"
+ * ("2, 2.5, 3 BHK"), anything else is named ("2 BHK, Villa").
+ */
+export function configurationSummary(labels = []) {
+  if (!labels.length) return ''
+  const bhk = labels.filter((l) => / BHK$/.test(l)).map((l) => l.replace(/ BHK$/, ''))
+  const rest = labels.filter((l) => !/ BHK$/.test(l))
+  const parts = []
+  if (bhk.length) parts.push(`${bhk.join(', ')} BHK`)
+  return [...parts, ...rest].join(', ')
+}
+
 export function bhkLabel(options = []) {
   if (!options.length) return ''
   if (options.length === 1) return `${options[0]} BHK`

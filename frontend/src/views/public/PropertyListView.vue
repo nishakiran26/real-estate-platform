@@ -19,7 +19,7 @@ const ui = useUiStore()
 const { setMeta } = useSeo()
 
 const FILTER_KEYS = [
-  'city', 'locality', 'property_type', 'status', 'bhk',
+  'city', 'locality', 'property_type', 'status', 'configuration',
   'min_price', 'max_price', 'min_area', 'max_area',
   'rera_verified', 'amenities', 'builder', 'q',
   // Rental criteria. They travel in the URL like every other filter, so a rent
@@ -46,6 +46,10 @@ function readQuery() {
   // location in the path instead of the query string.
   if (route.params.citySlug) filters.city = String(route.params.citySlug)
   if (route.params.localitySlug) filters.locality = String(route.params.localitySlug)
+  // An older link searched by bedrooms (?bhk=2); it becomes that BHK.
+  if (!filters.configuration && Number(query.bhk) > 0) {
+    filters.configuration = Number(query.bhk) > 6 ? '6-plus-bhk' : `${Number(query.bhk)}-bhk`
+  }
 
   sort.value = query.sort ? String(query.sort) : 'relevance'
   page.value = Number(query.page) || 1
@@ -110,7 +114,7 @@ async function loadRentGuide() {
     const res = await publicApi.rentGuide({
       city_id: city?.id,
       locality_id: locality?.id,
-      bhk: filters.bhk || undefined,
+      bhk: bedroomsOfFilter() || undefined,
     })
     // A single listing is not a market rate, so below that the guide stays off
     // rather than presenting one flat as what the area costs.
@@ -120,11 +124,17 @@ async function loadRentGuide() {
   }
 }
 
+/** The bedroom count of the chosen configuration, for a BHK one; else 0. */
+function bedroomsOfFilter() {
+  const option = store.configurationFor(filters.configuration)
+  return option && option.group === 'APARTMENTS & BHK' ? option.bedrooms : 0
+}
+
 // Saving a search is only useful once it is a search. A locality, a BHK or a
 // rent ceiling is enough to be worth watching; "everything" is not, and would
 // notify on every flat posted.
 const canSaveSearch = computed(
-  () => Boolean(filters.locality || filters.bhk || filters.max_rent || filters.min_rent),
+  () => Boolean(filters.locality || filters.configuration || filters.max_rent || filters.min_rent),
 )
 const savingSearch = ref(false)
 
@@ -141,7 +151,8 @@ async function saveSearch() {
     const res = await customerApi.saveRentalAlert({
       city_id: city?.id || 0,
       locality_id: locality?.id || 0,
-      bhk: Number(filters.bhk) || 0,
+      bhk: Math.min(bedroomsOfFilter(), 10),
+      configuration: filters.configuration || '',
       min_rent: Number(filters.min_rent) || 0,
       max_rent: Number(filters.max_rent) || 0,
       furnishing: filters.furnishing || '',
@@ -157,7 +168,8 @@ async function saveSearch() {
 
 const heading = computed(() => {
   const parts = []
-  if (filters.bhk) parts.push(`${filters.bhk} BHK`)
+  const configuration = store.configurationFor(filters.configuration)
+  if (configuration) parts.push(configuration.label)
   parts.push(
     filters.property_type
       ? labelFor(store.propertyTypes, filters.property_type)

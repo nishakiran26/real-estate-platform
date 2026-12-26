@@ -110,7 +110,7 @@ func (r *accountRepo) UpsertCustomerProfile(ctx context.Context, p *models.Custo
 		Columns: []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"preferred_city", "preferred_locality", "min_budget", "max_budget",
-			"property_type", "bhk", "purpose", "updated_at",
+			"property_type", "bhk", "configuration", "purpose", "updated_at",
 			// Rental intent and preferences are listed explicitly: an omitted
 			// column here is silently never updated.
 			"looking_to_buy", "looking_to_rent",

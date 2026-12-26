@@ -184,12 +184,15 @@ type ReportListQuery struct {
 // the rent filters exactly, because an alert that matched something different
 // from what the site shows would be worse than no alert at all.
 type CreateRentalAlertRequest struct {
-	Name       string  `json:"name" validate:"omitempty,max=200"`
-	CityID     uint    `json:"city_id"`
-	LocalityID uint    `json:"locality_id"`
-	BHK        int     `json:"bhk" validate:"omitempty,gte=1,lte=10"`
-	MinRent    float64 `json:"min_rent" validate:"omitempty,gte=0"`
-	MaxRent    float64 `json:"max_rent" validate:"omitempty,gte=0"`
+	Name       string `json:"name" validate:"omitempty,max=200"`
+	CityID     uint   `json:"city_id"`
+	LocalityID uint   `json:"locality_id"`
+	BHK        int    `json:"bhk" validate:"omitempty,gte=1,lte=10"`
+	// Configuration is a code from the configuration master list; it is kept in
+	// the criteria so the saved link reproduces the search.
+	Configuration string  `json:"configuration" validate:"omitempty,max=40"`
+	MinRent       float64 `json:"min_rent" validate:"omitempty,gte=0"`
+	MaxRent       float64 `json:"max_rent" validate:"omitempty,gte=0"`
 	// Furnishing and TenantPreference are carried in the criteria so the saved
 	// link reproduces the search, even though matching does not filter on them.
 	Furnishing       string `json:"furnishing" validate:"omitempty,oneof=UNFURNISHED SEMI_FURNISHED FULLY_FURNISHED"`
@@ -203,16 +206,18 @@ type CreateRentalAlertRequest struct {
 
 // RentalAlertResponse is a saved search as the customer sees it.
 type RentalAlertResponse struct {
-	ID         uint    `json:"id"`
-	Name       string  `json:"name"`
-	CityID     uint    `json:"city_id"`
-	LocalityID uint    `json:"locality_id"`
-	BHK        int     `json:"bhk"`
-	MinRent    float64 `json:"min_rent"`
-	MaxRent    float64 `json:"max_rent"`
-	Frequency  string  `json:"frequency"`
-	IsActive   bool    `json:"is_active"`
-	MatchCount int64   `json:"match_count"`
+	ID         uint   `json:"id"`
+	Name       string `json:"name"`
+	CityID     uint   `json:"city_id"`
+	LocalityID uint   `json:"locality_id"`
+	BHK        int    `json:"bhk"`
+	// ConfigurationLabel is the configuration searched for, as listed.
+	ConfigurationLabel string  `json:"configuration_label,omitempty"`
+	MinRent            float64 `json:"min_rent"`
+	MaxRent            float64 `json:"max_rent"`
+	Frequency          string  `json:"frequency"`
+	IsActive           bool    `json:"is_active"`
+	MatchCount         int64   `json:"match_count"`
 	// SearchQuery is the query string that reruns this search on the site, so
 	// the saved alert and the live results can never disagree.
 	SearchQuery    string `json:"search_query"`

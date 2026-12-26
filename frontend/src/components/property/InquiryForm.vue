@@ -5,7 +5,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { usePropertyStore } from '@/stores/property'
 import { useSubmit } from '@/composables/useAsync'
-import { CONFIGURATION_OPTIONS, CONSENT_NOTICE } from '@/utils/site'
+import { CONSENT_NOTICE } from '@/utils/site'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 /**
  * The project enquiry form. Every enquiry goes to the NestSpace team first
@@ -24,13 +25,11 @@ const ui = useUiStore()
 const sent = ref(false)
 // The budget options are the same as on the searches, from the server.
 const properties = usePropertyStore()
-properties.loadReference()
 const budgetBands = computed(() => properties.budgetRanges)
 
-/** Maps a listing's own configuration name onto the fixed list, if it is on it. */
+/** Maps a listing's unit onto the configuration list, by its label. */
 function asOption(name) {
-  const n = String(name || '').trim().toLowerCase()
-  return CONFIGURATION_OPTIONS.find((o) => o.toLowerCase() === n) || ''
+  return properties.configurationFor(String(name || '').trim())?.label || ''
 }
 
 // A signed-in buyer should not retype what the platform already knows.
@@ -50,6 +49,10 @@ watch(
     form.configuration = asOption(value)
   },
 )
+// The list may arrive after the form opens; the unit asked about is then filled in.
+properties.loadReference().then(() => {
+  if (!form.configuration) form.configuration = asOption(props.configuration)
+})
 
 function budgetFields() {
   const band = form.budget_band === '' ? null : budgetBands.value[Number(form.budget_band)]
@@ -143,10 +146,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
       <div class="form-grid">
         <label class="field">
           <span class="label">Configuration</span>
-          <select v-model="form.configuration" class="select" :class="{ 'input-error': fieldErrors.configuration }">
-            <option value="">Any</option>
-            <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
-          </select>
+          <ConfigurationSelect v-model="form.configuration" value-field="label" :invalid="Boolean(fieldErrors.configuration)" />
           <span v-if="fieldErrors.configuration" class="field-error">{{ fieldErrors.configuration }}</span>
         </label>
 

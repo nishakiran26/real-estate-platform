@@ -43,12 +43,15 @@ type PropertyFilter struct {
 	MinArea            float64
 	MaxArea            float64
 	BHK                int
-	AmenityIDs         []uint
-	BuilderName        string
-	ClientID           uint
-	PossessionBefore   *time.Time
-	IsFeatured         *bool
-	IsRERAVerified     *bool
+	// ConfigType is a configuration master code. "-" matches nothing, for a
+	// configuration that is not on the list.
+	ConfigType       string
+	AmenityIDs       []uint
+	BuilderName      string
+	ClientID         uint
+	PossessionBefore *time.Time
+	IsFeatured       *bool
+	IsRERAVerified   *bool
 	// IsProject narrows to builder projects (true) or individual posts (false).
 	IsProject *bool
 	// LiveCitiesOnly hides listings in cities that are not open yet, so the
@@ -445,6 +448,9 @@ func (r *propertyRepo) applyFilter(q *gorm.DB, f PropertyFilter) *gorm.DB {
 	}
 	if f.BHK > 0 {
 		q = q.Where("EXISTS (SELECT 1 FROM property_configurations pc WHERE pc.property_id = properties.id AND pc.bedrooms = ? AND pc.deleted_at IS NULL)", f.BHK)
+	}
+	if f.ConfigType != "" {
+		q = q.Where("EXISTS (SELECT 1 FROM property_configurations pc WHERE pc.property_id = properties.id AND pc.config_type = ? AND pc.deleted_at IS NULL)", f.ConfigType)
 	}
 	if len(f.AmenityIDs) > 0 {
 		// Require every requested amenity, not just any of them.

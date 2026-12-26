@@ -41,6 +41,14 @@ export const usePropertyStore = defineStore('property', {
     liveCities: (state) => (state.reference?.cities || []).filter((city) => city.is_live),
     amenities: (state) => state.reference?.amenities || [],
     propertyTypes: (state) => state.reference?.property_types || [],
+    // The configuration master list ({ value, label, group, bedrooms }), and
+    // the same grouped under its headings for the dropdown.
+    configurations: (state) => state.reference?.configurations || [],
+    configurationGroups: (state) => {
+      const options = state.reference?.configurations || []
+      const order = state.reference?.configuration_groups || [...new Set(options.map((o) => o.group))]
+      return order.map((label) => ({ label, options: options.filter((o) => o.group === label) }))
+    },
     constructionStatuses: (state) => state.reference?.construction_status || [],
     budgetRanges: (state) => state.reference?.budget_ranges || [],
     sortOptions: (state) => state.reference?.sort_options || [],
@@ -52,6 +60,14 @@ export const usePropertyStore = defineStore('property', {
     availabilityOptions: (state) => state.reference?.availability || [],
     rentalPhotoTypes: (state) => state.reference?.rental_photo_types || [],
     includedItemOptions: (state) => state.reference?.included_items || [],
+    /** The master entry for a code or a label, or null. */
+    configurationFor: (state) => (value) => {
+      if (!value) return null
+      const key = String(value).toLowerCase().replace(/\s+/g, '')
+      return (state.reference?.configurations || []).find(
+        (o) => o.value === value || o.label.toLowerCase().replace(/\s+/g, '') === key,
+      ) || null
+    },
     compareCount: (state) => state.compare.length,
     compareIds: (state) => state.compare.map((item) => item.id),
     canCompareMore: (state) => state.compare.length < MAX_COMPARE,

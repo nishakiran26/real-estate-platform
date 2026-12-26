@@ -70,10 +70,13 @@ func (h *PublicHandler) Meta(c echo.Context) error {
 		return fail(c, err)
 	}
 	return ok(c, "Reference data fetched successfully", echo.Map{
-		"cities":               cities,
-		"localities":           localities,
-		"amenities":            amenities,
-		"property_types":       propertyTypeOptions(),
+		"cities":         cities,
+		"localities":     localities,
+		"amenities":      amenities,
+		"property_types": propertyTypeOptions(),
+		// The one configuration list for every form and filter, grouped.
+		"configurations":       configurationOptions(),
+		"configuration_groups": configurationGroups(),
 		"construction_status":  constructionStatusOptions(),
 		"rera_status":          reraStatusOptions(),
 		"budget_ranges":        budgetRanges(),

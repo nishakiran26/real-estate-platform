@@ -332,8 +332,10 @@ watch(() => route.params.slug, load)
                     <tr v-for="config in property.configurations" :key="config.id">
                       <td>
                         <strong>{{ config.name }}</strong>
-                        <div class="tiny muted">
-                          {{ config.bedrooms }} bed · {{ config.bathrooms }} bath
+                        <div v-if="config.bedrooms || config.bathrooms" class="tiny muted">
+                          <template v-if="config.bedrooms">{{ config.bedrooms }} bed</template>
+                          <template v-if="config.bedrooms && config.bathrooms"> · </template>
+                          <template v-if="config.bathrooms">{{ config.bathrooms }} bath</template>
                         </div>
                       </td>
                       <td class="num">{{ formatArea(config.carpet_area) }}</td>

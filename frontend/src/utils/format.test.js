@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  configurationSummary,
   bhkLabel,
   formatArea,
   formatPossession,
@@ -76,5 +77,13 @@ describe('label helpers', () => {
     expect(bhkLabel([2])).toBe('2 BHK')
     expect(bhkLabel([1, 2, 3])).toBe('1, 3 BHK')
     expect(bhkLabel([])).toBe('')
+  })
+
+  it('names a listing\'s configurations for its card', () => {
+    expect(configurationSummary(['2 BHK'])).toBe('2 BHK')
+    expect(configurationSummary(['2 BHK', '2.5 BHK', '3 BHK'])).toBe('2, 2.5, 3 BHK')
+    expect(configurationSummary(['2 BHK', 'Villa'])).toBe('2 BHK, Villa')
+    expect(configurationSummary(['Residential Plot'])).toBe('Residential Plot')
+    expect(configurationSummary([])).toBe('')
   })
 })

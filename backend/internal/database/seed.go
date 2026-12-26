@@ -37,6 +37,10 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 	if err := seedDemoPortfolio(db, cfg); err != nil {
 		return err
 	}
+	// Demo units are written with names only; give them their configuration.
+	if err := backfillConfigurationTypes(db); err != nil {
+		return err
+	}
 	return seedBanners(db)
 }
 

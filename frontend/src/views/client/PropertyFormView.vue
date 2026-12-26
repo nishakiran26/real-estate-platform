@@ -7,10 +7,10 @@ import { usePropertyStore } from '@/stores/property'
 import { useUiStore } from '@/stores/ui'
 import { DOC_TYPES, MEDIA_TYPES, STATUS_VARIANT } from '@/utils/constants'
 import { formatDate, formatPrice, humanise } from '@/utils/format'
-import { CONFIGURATION_OPTIONS } from '@/utils/site'
 import { MIN_WORDS, wordCount } from '@/utils/words'
 import WordCounter from '@/components/common/WordCounter.vue'
 import ChangesTable from '@/components/property/ChangesTable.vue'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -194,7 +194,7 @@ function checkStep(key) {
     const many = configurations.value.length > 1
     configurations.value.forEach((c, i) => {
       const unit = many ? `Unit ${i + 1}: ` : ''
-      if (!String(c.name || '').trim()) add(`configurations[${i}].name`, `${unit}choose the configuration (1 BHK, 2 BHK …)`)
+      if (!hasConfiguration(c)) add(`configurations[${i}].configuration_type`, `${unit}choose the configuration (1 BHK, Villa, Residential Plot …)`)
       if (showRera.value && !(Number(c.carpet_area) > 0)) add(`configurations[${i}].carpet_area`, `${unit}enter the carpet area`)
       if (!isRent.value && !(Number(c.price) > 0)) add(`configurations[${i}].price`, `${unit}enter the price`)
     })
@@ -270,11 +270,12 @@ const canEdit = computed(
 
 function blankConfiguration() {
   return {
+    configuration_type: '',
     name: '',
     carpet_area: 0,
     built_up_area: 0,
     super_built_up_area: 0,
-    bedrooms: 1,
+    bedrooms: 0,
     bathrooms: 1,
     balconies: 1,
     price: 0,
@@ -295,7 +296,9 @@ function duplicateConfiguration(index) {
   const base = configurations.value[index]
   configurations.value.splice(index + 1, 0, {
     ...blankConfiguration(),
+    configuration_type: base.configuration_type,
     name: base.name,
+    bedrooms: base.bedrooms,
     availability: base.availability,
     bathrooms: base.bathrooms,
     balconies: base.balconies,
@@ -306,10 +309,36 @@ function removeConfiguration(index) {
   configurations.value.splice(index, 1)
 }
 
-/** "2 BHK" has two bedrooms; a project row does not ask for them. */
-function bedroomsFrom(name) {
-  const match = /^(\d+)/.exec(String(name || '').trim())
-  return match ? Number(match[1]) : 0
+/** A unit has a configuration once one is chosen (or it kept an older name). */
+function hasConfiguration(c) {
+  return Boolean(c.configuration_type || String(c.name || '').trim())
+}
+
+/** BHK, INDEPENDENT or PLOT: which details the unit's configuration asks for. */
+function configurationKind(config) {
+  const option = store.configurationFor(config.configuration_type)
+  if (!option) return ''
+  if (option.group === 'APARTMENTS & BHK') return 'BHK'
+  if (option.group === 'PLOTS & LAND') return 'PLOT'
+  return 'INDEPENDENT'
+}
+
+/**
+ * Choosing a configuration names the unit after it; a BHK sets the bedrooms,
+ * and a plot has no rooms. For a villa or other independent home the bedroom
+ * count is optional and kept as entered.
+ */
+function chooseConfiguration(config, code) {
+  config.configuration_type = code
+  const option = store.configurationFor(code)
+  if (!option) return
+  config.name = option.label
+  if (option.group === 'APARTMENTS & BHK') config.bedrooms = option.bedrooms
+  if (option.group === 'PLOTS & LAND') {
+    config.bedrooms = 0
+    config.bathrooms = 0
+    config.balconies = 0
+  }
 }
 
 function configurationSummary() {
@@ -363,7 +392,7 @@ function toggleAmenity(id) {
 }
 
 function namedConfigurations() {
-  return configurations.value.filter((c) => String(c.name || '').trim())
+  return configurations.value.filter((c) => hasConfiguration(c))
 }
 
 function buildPayload() {
@@ -390,7 +419,6 @@ function buildPayload() {
       min_price: Number(config.min_price) || 0,
       max_price: Number(config.max_price) || 0,
       number_of_units: Number(config.number_of_units) || 0,
-      bedrooms: showRera.value ? bedroomsFrom(config.name) || Number(config.bedrooms) || 0 : Number(config.bedrooms) || 0,
     })) : isEdit.value ? undefined : [],
     amenity_ids: amenityIds.value,
     rera: showRera.value && rera.registration_number ? { ...rera } : null,
@@ -1085,7 +1113,14 @@ async function loadListing() {
           <div v-for="(config, index) in configurations" :key="index" class="config-row">
             <label class="cell">
               <span class="cell-label">Configuration <span class="req">*</span></span>
-              <input v-model="config.name" class="input" :class="{ 'input-error': fieldErrors[`configurations[${index}].name`] }" list="config-options" placeholder="2 BHK" required />
+              <ConfigurationSelect
+                :model-value="config.configuration_type"
+                any-label="Select configuration"
+                required
+                :invalid="Boolean(fieldErrors[`configurations[${index}].configuration_type`])"
+                @update:model-value="chooseConfiguration(config, $event)"
+              />
+              <span v-if="config.name && !config.configuration_type" class="tiny muted">Saved as “{{ config.name }}”</span>
             </label>
             <label class="cell">
               <span class="cell-label">Carpet area (sq.ft.) <span class="req">*</span></span>
@@ -1122,9 +1157,6 @@ async function loadListing() {
             </div>
           </div>
         </div>
-        <datalist id="config-options">
-          <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option" />
-        </datalist>
         <div class="row-wrap mt-1">
           <button class="btn btn-outline btn-sm" type="button" @click="addConfiguration">+ Add configuration</button>
           <span class="tiny muted">
@@ -1150,13 +1182,15 @@ async function loadListing() {
           <div class="form-grid">
             <label class="field">
               <span class="label">Configuration <span class="req">*</span></span>
-              <input v-if="showRera" v-model="config.name" class="input" placeholder="2 BHK" required />
-              <select v-else v-model="config.name" class="select" :class="{ 'input-error': fieldErrors[`configurations[${index}].name`] }" required>
-                <option value="" disabled>Select</option>
-                <option v-for="option in CONFIGURATION_OPTIONS" :key="option" :value="option">{{ option }}</option>
-                <!-- A listing posted before the fixed list keeps its old name. -->
-                <option v-if="config.name && !CONFIGURATION_OPTIONS.includes(config.name)" :value="config.name">{{ config.name }}</option>
-              </select>
+              <ConfigurationSelect
+                :model-value="config.configuration_type"
+                any-label="Select configuration"
+                required
+                :invalid="Boolean(fieldErrors[`configurations[${index}].configuration_type`])"
+                @update:model-value="chooseConfiguration(config, $event)"
+              />
+              <!-- A listing posted before the master list keeps its old name until changed. -->
+              <span v-if="config.name && !config.configuration_type" class="tiny muted">Saved as “{{ config.name }}”</span>
             </label>
             <label v-if="!isRent" class="field">
               <span class="label">Price (₹) <span class="req">*</span></span>
@@ -1175,15 +1209,17 @@ async function loadListing() {
               <span class="label">Super built-up (sq.ft.)</span>
               <input v-model="config.super_built_up_area" class="input" type="number" min="0" />
             </label>
-            <label class="field">
-              <span class="label">Bedrooms</span>
+            <!-- A BHK says its bedrooms and a plot has none; for a villa,
+                 bungalow or other independent home they are optional. -->
+            <label v-if="configurationKind(config) === 'INDEPENDENT' || (!config.configuration_type && config.name)" class="field">
+              <span class="label">Bedrooms <span class="muted">(optional)</span></span>
               <input v-model="config.bedrooms" class="input" type="number" min="0" max="20" />
             </label>
-            <label class="field">
+            <label v-if="configurationKind(config) !== 'PLOT'" class="field">
               <span class="label">Bathrooms</span>
               <input v-model="config.bathrooms" class="input" type="number" min="0" max="20" />
             </label>
-            <label class="field">
+            <label v-if="configurationKind(config) !== 'PLOT'" class="field">
               <span class="label">Balconies</span>
               <input v-model="config.balconies" class="input" type="number" min="0" max="20" />
             </label>
@@ -1382,7 +1418,7 @@ async function loadListing() {
           Title and location
         </li>
         <li v-if="isRent" :class="{ done: Number(rental.monthly_rent) > 0 }">The monthly rent</li>
-        <li v-else :class="{ done: configurations.some((c) => c.name && Number(c.price) > 0) }">
+        <li v-else :class="{ done: configurations.some((c) => hasConfiguration(c) && Number(c.price) > 0) }">
           The size and price
         </li>
         <li :class="{ done: Boolean(form.address) }">The address</li>

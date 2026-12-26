@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, watch } from 'vue'
 import { usePropertyStore } from '@/stores/property'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -26,7 +27,7 @@ const localities = computed(() => store.localitiesForCity(draft.city))
 const isRent = computed(() => props.purpose === 'RENT')
 
 const COUNTED_KEYS = [
-  'city', 'locality', 'property_type', 'status', 'bhk', 'min_area', 'max_area',
+  'city', 'locality', 'property_type', 'status', 'configuration', 'min_area', 'max_area',
   'amenities', 'q',
   // Purpose-specific keys are counted only when that panel is on screen, so the
   // badge never counts a filter the visitor cannot see.
@@ -141,18 +142,8 @@ function reset() {
     </div>
 
     <div class="field">
-      <span class="label">Bedrooms</span>
-      <div class="pill-group">
-        <button
-          v-for="option in [1, 2, 3, 4, 5]"
-          :key="option"
-          class="pill"
-          :class="{ active: String(draft.bhk) === String(option) }"
-          @click="draft.bhk = String(draft.bhk) === String(option) ? '' : String(option)"
-        >
-          {{ option }} BHK
-        </button>
-      </div>
+      <label class="label" for="f-configuration">Configuration</label>
+      <ConfigurationSelect id="f-configuration" v-model="draft.configuration" />
     </div>
 
     <!-- Rent, or price: never both. -->

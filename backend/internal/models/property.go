@@ -154,8 +154,11 @@ type Property struct {
 
 type PropertyConfiguration struct {
 	BaseModel
-	PropertyID       uint    `gorm:"index;not null" json:"property_id"`
-	Name             string  `gorm:"size:100;not null" json:"name"`
+	PropertyID uint   `gorm:"index;not null" json:"property_id"`
+	Name       string `gorm:"size:100;not null" json:"name"`
+	// ConfigType is the code from the configuration master list ("2.5-bhk",
+	// "villa", "residential-plot"); the search filter matches on it.
+	ConfigType       string  `gorm:"size:40;index" json:"configuration_type"`
 	CarpetArea       float64 `json:"carpet_area"`
 	BuiltUpArea      float64 `json:"built_up_area"`
 	SuperBuiltUpArea float64 `gorm:"column:super_built_up_area" json:"super_built_up_area"`

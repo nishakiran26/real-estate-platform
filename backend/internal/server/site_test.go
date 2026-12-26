@@ -351,7 +351,7 @@ func TestProjectStatusTagsAndConfigurations(t *testing.T) {
 	flat := propertyPayload(cityID, localityID, "Owner Resale")
 	delete(flat, "rera")
 	flat["is_project"] = true
-	flat["configurations"] = []map[string]any{{"name": "Penthouse", "carpet_area": 900, "bedrooms": 3, "bathrooms": 2, "price": 9000000}}
+	flat["configurations"] = []map[string]any{{"name": "Castle", "carpet_area": 900, "bedrooms": 3, "bathrooms": 2, "price": 9000000}}
 	if res := env.do(t, http.MethodPost, "/api/v1/client/properties", owner, flat); res.Status == http.StatusCreated {
 		t.Error("a configuration outside the fixed list was accepted")
 	}
@@ -418,7 +418,7 @@ func TestEnquiryConfigurationComesFromTheList(t *testing.T) {
 	env := setup(t)
 	propertyID, _ := env.publishedSale(t, "74")
 	body := map[string]any{"property_id": propertyID, "name": "Meera", "mobile": "9812300011",
-		"consent_contact": true, "configuration": "Penthouse"}
+		"consent_contact": true, "configuration": "Castle"}
 	if res := env.do(t, http.MethodPost, "/api/v1/inquiries", "", body); res.Status == http.StatusCreated {
 		t.Error("an enquiry with an unknown configuration was accepted")
 	}

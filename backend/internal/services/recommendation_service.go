@@ -121,7 +121,9 @@ func (s *RecommendationService) scoreByPreference(ctx context.Context, p *models
 		Limit:        limit,
 		Purpose:      intentPurpose(p),
 	}
-	if p.BHK > 0 {
+	if p.Configuration != "" {
+		filter.ConfigType = p.Configuration
+	} else if p.BHK > 0 {
 		filter.BHK = p.BHK
 	}
 

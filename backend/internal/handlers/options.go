@@ -106,6 +106,15 @@ func budgetRanges() []rangeOption {
 	}
 }
 
+// configurationOptions is the configuration master list, served to every
+// form and filter so the site keeps no second copy.
+func configurationOptions() []models.ConfigurationOption { return models.ConfigurationMaster }
+
+// configurationGroups are the dropdown's headings, in order.
+func configurationGroups() []string {
+	return []string{models.ConfigGroupBHK, models.ConfigGroupIndependent, models.ConfigGroupPlot}
+}
+
 // --- Rental vocabulary ------------------------------------------------------
 
 func furnishingOptions() []option {

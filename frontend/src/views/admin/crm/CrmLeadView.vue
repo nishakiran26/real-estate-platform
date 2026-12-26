@@ -7,6 +7,7 @@ import { SOURCE_LABELS, STAGE_LABELS, STAGE_VARIANT, useCrmStore } from '@/store
 import { formatDateTime } from '@/utils/format'
 import { FOLLOW_UP_VARIANT, formatLocalDateTime, whatsappFor } from '@/utils/crm'
 import SkeletonCard from '@/components/feedback/SkeletonCard.vue'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 /**
  * One customer's profile: everything the sales team records about them, the
@@ -175,8 +176,8 @@ onMounted(load)
               <input class="input" :value="SOURCE_LABELS[lead.source] || lead.source" disabled />
             </label>
             <label class="field">
-              <span class="label">Property type</span>
-              <input v-model="form.property_type" class="input" placeholder="2 BHK, Villa, Plot" />
+              <span class="label">Configuration</span>
+              <ConfigurationSelect v-model="form.property_type" value-field="label" />
             </label>
             <label class="field">
               <span class="label">Preferred location</span>

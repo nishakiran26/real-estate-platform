@@ -51,7 +51,9 @@ type CustomerProfile struct {
 	MaxBudget         float64 `gorm:"default:0" json:"max_budget"`
 	PropertyType      string  `gorm:"size:50" json:"property_type"`
 	BHK               int     `gorm:"default:0" json:"bhk"`
-	Purpose           string  `gorm:"size:20;default:BUY" json:"purpose"`
+	// Configuration is a code from the configuration master list.
+	Configuration string `gorm:"size:40" json:"configuration"`
+	Purpose       string `gorm:"size:20;default:BUY" json:"purpose"`
 
 	// A buyer and a renter are the same account with different intents, not two
 	// logins. Both can be true. They are indexed columns rather than a JSON list

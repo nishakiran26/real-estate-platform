@@ -10,6 +10,7 @@ import ListingLabel from '@/components/property/ListingLabel.vue'
 import { PLACEHOLDER_IMAGE } from '@/utils/constants'
 import {
   bhkLabel,
+  configurationSummary,
   formatAreaRange,
   formatPossession,
   formatPrice,
@@ -74,7 +75,13 @@ const availabilityLabel = computed(() => {
     : 'Available now'
 })
 const areaLabel = computed(() => formatAreaRange(props.property.min_area, props.property.max_area))
-const configLabel = computed(() => bhkLabel(props.property.bhk_options || []))
+// The configurations by name ("2, 2.5 BHK, Villa"); a card from before the
+// master list falls back to its bedroom counts.
+const configLabel = computed(() =>
+  props.property.configuration_labels?.length
+    ? configurationSummary(props.property.configuration_labels)
+    : bhkLabel(props.property.bhk_options || []),
+)
 
 async function toggleSave() {
   const result = await store.toggleFavorite(props.property.id).catch((err) => {

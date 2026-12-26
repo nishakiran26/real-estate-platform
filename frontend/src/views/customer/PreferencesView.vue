@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 import { formatPrice } from '@/utils/format'
 
 const auth = useAuthStore()
@@ -19,6 +20,7 @@ const EMPTY_PREFS = {
   max_budget: 0,
   property_type: '',
   bhk: 0,
+  configuration: '',
   purpose: 'BUY',
   looking_to_buy: false,
   looking_to_rent: false,
@@ -36,7 +38,7 @@ const editing = ref(true)
 function hasAny(p) {
   return Boolean(
     p.preferred_city || p.preferred_locality || p.property_type || p.preferred_furnishing ||
-      Number(p.min_budget) || Number(p.max_budget) || Number(p.bhk) ||
+      Number(p.min_budget) || Number(p.max_budget) || Number(p.bhk) || p.configuration ||
       Number(p.monthly_rent_min) || Number(p.monthly_rent_max) ||
       p.looking_to_buy || p.looking_to_rent,
   )
@@ -49,6 +51,7 @@ const prefs = reactive({
   max_budget: 0,
   property_type: '',
   bhk: 0,
+  configuration: '',
   purpose: 'BUY',
   looking_to_buy: false,
   looking_to_rent: false,
@@ -107,6 +110,10 @@ onMounted(async () => {
     customerApi.notificationPreferences().catch(() => null),
   ])
   if (p?.data) Object.assign(prefs, p.data)
+  // A bedroom count saved before the configuration list shows as that BHK.
+  if (!prefs.configuration && Number(prefs.bhk) > 0) {
+    prefs.configuration = Number(prefs.bhk) > 6 ? '6-plus-bhk' : `${Number(prefs.bhk)}-bhk`
+  }
   saved.value = hasAny(prefs)
   editing.value = !saved.value
   if (n?.data) Object.assign(channels, n.data)
@@ -118,7 +125,9 @@ function preferencePayload() {
     ...prefs,
       min_budget: Number(prefs.min_budget) || 0,
       max_budget: Number(prefs.max_budget) || 0,
-      bhk: Number(prefs.bhk) || 0,
+      // The server sets the bedroom count from the configuration.
+      bhk: 0,
+      configuration: prefs.configuration || '',
       monthly_rent_min: Number(prefs.monthly_rent_min) || 0,
       monthly_rent_max: Number(prefs.monthly_rent_max) || 0,
   }
@@ -287,11 +296,8 @@ async function unsubscribeAll() {
           </label>
 
           <label class="field">
-            <span class="label">Bedrooms</span>
-            <select v-model="prefs.bhk" class="select">
-              <option :value="0">Any</option>
-              <option v-for="n in 5" :key="n" :value="n">{{ n }} BHK</option>
-            </select>
+            <span class="label">Configuration</span>
+            <ConfigurationSelect v-model="prefs.configuration" />
           </label>
 
           <label class="field">

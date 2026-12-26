@@ -75,7 +75,12 @@ type UpdatePropertyRequest struct {
 }
 
 type ConfigurationRequest struct {
-	Name             string  `json:"name" validate:"required,max=100"`
+	// ConfigurationType is a code from the configuration master list. When it
+	// is left out, the name is matched against the list instead.
+	ConfigurationType string `json:"configuration_type" validate:"omitempty,max=40"`
+	// Name is the unit's label. For owner and broker listings it is always the
+	// configuration's label; a builder project may name its units.
+	Name             string  `json:"name" validate:"omitempty,max=100"`
 	CarpetArea       float64 `json:"carpet_area" validate:"gte=0"`
 	BuiltUpArea      float64 `json:"built_up_area" validate:"gte=0"`
 	SuperBuiltUpArea float64 `json:"super_built_up_area" validate:"gte=0"`
@@ -160,49 +165,55 @@ type PropertyResponse struct {
 
 // PropertyCard is the compact listing payload.
 type PropertyCard struct {
-	ID                 uint            `json:"id"`
-	HasPendingChanges  bool            `json:"has_pending_changes,omitempty"`
-	IsProject          bool            `json:"is_project"`
-	PostedByType       string          `json:"posted_by_type,omitempty"`
-	Name               string          `json:"name"`
-	Slug               string          `json:"slug"`
-	BuilderName        string          `json:"builder_name"`
-	PropertyType       string          `json:"property_type"`
-	PropertyStatus     string          `json:"property_status"`
-	ConstructionStatus string          `json:"construction_status"`
-	ConstructionTags   []string        `json:"construction_tags"`
-	BrokerageDetails   string          `json:"brokerage_details,omitempty"`
-	ListingLabel       string          `json:"listing_label,omitempty"`
-	City               string          `json:"city"`
-	CitySlug           string          `json:"city_slug"`
-	Locality           string          `json:"locality"`
-	LocalitySlug       string          `json:"locality_slug"`
-	CoverImage         string          `json:"cover_image"`
-	MinPrice           float64         `json:"min_price"`
-	MaxPrice           float64         `json:"max_price"`
-	MinArea            float64         `json:"min_area"`
-	MaxArea            float64         `json:"max_area"`
-	BHKOptions         []int           `json:"bhk_options"`
-	Configurations     []ConfigSummary `json:"configurations,omitempty"`
-	PossessionDate     string          `json:"possession_date,omitempty"`
-	IsFeatured         bool            `json:"is_featured"`
-	IsRERAVerified     bool            `json:"is_rera_verified"`
-	IsFavorite         bool            `json:"is_favorite"`
-	Purpose            string          `json:"purpose"`
-	AvailabilityStatus string          `json:"availability_status,omitempty"`
-	MonthlyRent        float64         `json:"monthly_rent,omitempty"`
-	SecurityDeposit    float64         `json:"security_deposit,omitempty"`
-	FurnishingType     string          `json:"furnishing_type,omitempty"`
-	AvailableFrom      string          `json:"available_from,omitempty"`
-	RERANumber         string          `json:"rera_number,omitempty"`
-	RERAStatus         string          `json:"rera_status,omitempty"`
-	ViewCount          int64           `json:"view_count"`
-	FavoriteCount      int64           `json:"favorite_count"`
-	CreatedAt          string          `json:"created_at"`
+	ID                 uint     `json:"id"`
+	HasPendingChanges  bool     `json:"has_pending_changes,omitempty"`
+	IsProject          bool     `json:"is_project"`
+	PostedByType       string   `json:"posted_by_type,omitempty"`
+	Name               string   `json:"name"`
+	Slug               string   `json:"slug"`
+	BuilderName        string   `json:"builder_name"`
+	PropertyType       string   `json:"property_type"`
+	PropertyStatus     string   `json:"property_status"`
+	ConstructionStatus string   `json:"construction_status"`
+	ConstructionTags   []string `json:"construction_tags"`
+	BrokerageDetails   string   `json:"brokerage_details,omitempty"`
+	ListingLabel       string   `json:"listing_label,omitempty"`
+	City               string   `json:"city"`
+	CitySlug           string   `json:"city_slug"`
+	Locality           string   `json:"locality"`
+	LocalitySlug       string   `json:"locality_slug"`
+	CoverImage         string   `json:"cover_image"`
+	MinPrice           float64  `json:"min_price"`
+	MaxPrice           float64  `json:"max_price"`
+	MinArea            float64  `json:"min_area"`
+	MaxArea            float64  `json:"max_area"`
+	BHKOptions         []int    `json:"bhk_options"`
+	// ConfigurationLabels are the listing's configurations in master-list
+	// order ("2 BHK", "2.5 BHK", "Villa"), as shown on the card.
+	ConfigurationLabels []string        `json:"configuration_labels"`
+	Configurations      []ConfigSummary `json:"configurations,omitempty"`
+	PossessionDate      string          `json:"possession_date,omitempty"`
+	IsFeatured          bool            `json:"is_featured"`
+	IsRERAVerified      bool            `json:"is_rera_verified"`
+	IsFavorite          bool            `json:"is_favorite"`
+	Purpose             string          `json:"purpose"`
+	AvailabilityStatus  string          `json:"availability_status,omitempty"`
+	MonthlyRent         float64         `json:"monthly_rent,omitempty"`
+	SecurityDeposit     float64         `json:"security_deposit,omitempty"`
+	FurnishingType      string          `json:"furnishing_type,omitempty"`
+	AvailableFrom       string          `json:"available_from,omitempty"`
+	RERANumber          string          `json:"rera_number,omitempty"`
+	RERAStatus          string          `json:"rera_status,omitempty"`
+	ViewCount           int64           `json:"view_count"`
+	FavoriteCount       int64           `json:"favorite_count"`
+	CreatedAt           string          `json:"created_at"`
 }
 
 type ConfigSummary struct {
-	Name       string  `json:"name"`
+	Name string `json:"name"`
+	// Type and Label come from the configuration master list.
+	Type       string  `json:"configuration_type,omitempty"`
+	Label      string  `json:"configuration_label,omitempty"`
 	Bedrooms   int     `json:"bedrooms"`
 	CarpetArea float64 `json:"carpet_area"`
 	Price      float64 `json:"price"`
@@ -211,6 +222,8 @@ type ConfigSummary struct {
 type ConfigurationResponse struct {
 	ID               uint    `json:"id"`
 	Name             string  `json:"name"`
+	Type             string  `json:"configuration_type"`
+	Label            string  `json:"configuration_label"`
 	CarpetArea       float64 `json:"carpet_area"`
 	BuiltUpArea      float64 `json:"built_up_area"`
 	SuperBuiltUpArea float64 `json:"super_built_up_area"`
@@ -346,12 +359,16 @@ type PropertyListQuery struct {
 	MaxPrice           float64 `query:"max_price"`
 	MinArea            float64 `query:"min_area"`
 	MaxArea            float64 `query:"max_area"`
-	BHK                int     `query:"bhk"`
-	Amenities          string  `query:"amenities"` // comma-separated amenity IDs
-	Builder            string  `query:"builder"`
-	PossessionBefore   string  `query:"possession_before"`
-	Featured           string  `query:"featured"`
-	RERAVerified       string  `query:"rera_verified"`
+	// Configuration is a code (or label) from the configuration master list;
+	// it matches units of exactly that configuration.
+	Configuration string `query:"configuration"`
+	// BHK is the older bedrooms filter, kept so earlier links still work.
+	BHK              int    `query:"bhk"`
+	Amenities        string `query:"amenities"` // comma-separated amenity IDs
+	Builder          string `query:"builder"`
+	PossessionBefore string `query:"possession_before"`
+	Featured         string `query:"featured"`
+	RERAVerified     string `query:"rera_verified"`
 	// Project is "true" for builder projects only, "false" for individual
 	// properties only; empty means both.
 	Project   string `query:"project"`

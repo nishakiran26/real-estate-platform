@@ -134,7 +134,7 @@ func (s *AccountService) GetPreferences(ctx context.Context, userID uint) (*dto.
 	return &dto.CustomerPreferenceResponse{
 		PreferredCity: p.PreferredCity, PreferredLocality: p.PreferredLocality,
 		MinBudget: p.MinBudget, MaxBudget: p.MaxBudget,
-		PropertyType: p.PropertyType, BHK: p.BHK, Purpose: p.Purpose,
+		PropertyType: p.PropertyType, BHK: p.BHK, Configuration: p.Configuration, Purpose: p.Purpose,
 		LookingToBuy: p.LookingToBuy, LookingToRent: p.LookingToRent,
 		MonthlyRentMin: p.MonthlyRentMin, MonthlyRentMax: p.MonthlyRentMax,
 		PreferredFurnishing: string(p.PreferredFurnishing),
@@ -167,6 +167,16 @@ func (s *AccountService) SavePreferences(ctx context.Context, userID uint, req d
 	profile.PreferredLocality = req.PreferredLocality
 	profile.MinBudget, profile.MaxBudget = req.MinBudget, req.MaxBudget
 	profile.PropertyType, profile.BHK = req.PropertyType, req.BHK
+	profile.Configuration = ""
+	if code := strings.TrimSpace(req.Configuration); code != "" {
+		option, ok := models.ConfigurationFor(code)
+		if !ok {
+			return nil, Invalid("Choose the configuration from the list")
+		}
+		profile.Configuration = option.Code
+		// A BHK configuration also sets the bedroom count used by alerts.
+		profile.BHK = option.Bedrooms
+	}
 	profile.MonthlyRentMin, profile.MonthlyRentMax = req.MonthlyRentMin, req.MonthlyRentMax
 	profile.PreferredFurnishing = models.FurnishingType(req.PreferredFurnishing)
 	profile.FamilyType = models.TenantPreference(req.FamilyType)

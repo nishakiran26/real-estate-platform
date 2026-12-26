@@ -58,6 +58,15 @@ func (s *AlertService) Create(ctx context.Context, userID uint, req dto.CreateRe
 			"You can keep up to %d saved searches. Delete one to add another.", maxAlertsPerUser))
 	}
 
+	// A BHK configuration gives the bedroom count that matching uses.
+	if o, ok := models.ConfigurationFor(req.Configuration); ok {
+		req.Configuration = o.Code
+		if req.BHK == 0 && o.IsBHK() && o.Bedrooms <= 10 {
+			req.BHK = o.Bedrooms
+		}
+	} else {
+		req.Configuration = ""
+	}
 	criteria, err := json.Marshal(req)
 	if err != nil {
 		return nil, Internal("encode alert criteria", err)
@@ -179,7 +188,9 @@ func (s *AlertService) alertName(ctx context.Context, req dto.CreateRentalAlertR
 	}
 
 	parts := make([]string, 0, 3)
-	if req.BHK > 0 {
+	if o, ok := models.ConfigurationFor(req.Configuration); ok {
+		parts = append(parts, o.Label)
+	} else if req.BHK > 0 {
 		parts = append(parts, fmt.Sprintf("%d BHK", req.BHK))
 	} else {
 		parts = append(parts, "Rentals")
@@ -212,6 +223,12 @@ func (s *AlertService) toResponse(a *models.RentalAlert) dto.RentalAlertResponse
 	}
 	if d := formatDate(a.LastNotifiedAt); d != "" {
 		resp.LastNotifiedAt = d
+	}
+	var criteria dto.CreateRentalAlertRequest
+	if json.Unmarshal([]byte(a.Criteria), &criteria) == nil {
+		if o, ok := models.ConfigurationFor(criteria.Configuration); ok {
+			resp.ConfigurationLabel = o.Label
+		}
 	}
 	return resp
 }
@@ -246,6 +263,10 @@ func alertSearchQuery(a *models.RentalAlert) string {
 		}
 		if criteria.TenantPreference != "" {
 			q.Set("tenant_preference", criteria.TenantPreference)
+		}
+		if o, ok := models.ConfigurationFor(criteria.Configuration); ok {
+			q.Set("configuration", o.Code)
+			q.Del("bhk")
 		}
 	}
 	return q.Encode()

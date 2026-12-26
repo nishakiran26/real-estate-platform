@@ -2,6 +2,8 @@ package services
 
 import (
 	"encoding/json"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/rera/property-platform/backend/internal/dto"
@@ -90,7 +92,7 @@ func ToPropertyResponse(p *models.Property) dto.PropertyResponse {
 	}
 	for _, c := range p.Configurations {
 		resp.Configurations = append(resp.Configurations, dto.ConfigurationResponse{
-			ID: c.ID, Name: c.Name,
+			ID: c.ID, Name: c.Name, Type: c.ConfigType, Label: configurationLabel(c),
 			CarpetArea: c.CarpetArea, BuiltUpArea: c.BuiltUpArea, SuperBuiltUpArea: c.SuperBuiltUpArea,
 			Bedrooms: c.Bedrooms, Bathrooms: c.Bathrooms, Balconies: c.Balconies,
 			Price: c.Price, MinPrice: c.MinPrice, MaxPrice: c.MaxPrice,
@@ -193,17 +195,45 @@ func ToPropertyCard(p *models.Property) dto.PropertyCard {
 	}
 	// Summarise the available unit types, e.g. "2, 3 BHK".
 	seen := map[int]bool{}
+	labels := map[string]bool{}
 	for _, c := range p.Configurations {
 		card.Configurations = append(card.Configurations, dto.ConfigSummary{
-			Name: c.Name, Bedrooms: c.Bedrooms, CarpetArea: c.CarpetArea, Price: c.Price,
+			Name: c.Name, Type: c.ConfigType, Label: configurationLabel(c),
+			Bedrooms: c.Bedrooms, CarpetArea: c.CarpetArea, Price: c.Price,
 		})
+		if label := configurationLabel(c); label != "" {
+			labels[label] = true
+		}
 		if c.Bedrooms > 0 && !seen[c.Bedrooms] {
 			seen[c.Bedrooms] = true
 			card.BHKOptions = append(card.BHKOptions, c.Bedrooms)
 		}
 	}
 	sortInts(card.BHKOptions)
+	// Master-list order first, then any older names of a builder's own.
+	card.ConfigurationLabels = []string{}
+	for _, o := range models.ConfigurationMaster {
+		if labels[o.Label] {
+			card.ConfigurationLabels = append(card.ConfigurationLabels, o.Label)
+			delete(labels, o.Label)
+		}
+	}
+	var others []string
+	for label := range labels {
+		others = append(others, label)
+	}
+	sort.Strings(others)
+	card.ConfigurationLabels = append(card.ConfigurationLabels, others...)
 	return card
+}
+
+// configurationLabel is a unit's configuration as the master list names it,
+// or its own name when it has none.
+func configurationLabel(c models.PropertyConfiguration) string {
+	if o, ok := models.ConfigurationByCode(c.ConfigType); ok {
+		return o.Label
+	}
+	return strings.TrimSpace(c.Name)
 }
 
 // listingLabel says whose listing it is, from the account's verified type,

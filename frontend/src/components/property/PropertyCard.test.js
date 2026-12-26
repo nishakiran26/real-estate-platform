@@ -74,6 +74,11 @@ describe('PropertyCard', () => {
     expect(render().find('.contact-row').exists()).toBe(true)
   })
 
+  it('shows the configurations by name from the master list', () => {
+    expect(render({ configuration_labels: ['2.5 BHK', 'Villa'] }).text()).toContain('2.5 BHK, Villa')
+    expect(render({ configuration_labels: ['Residential Plot'], bhk_options: [] }).text()).toContain('Residential Plot')
+  })
+
   it('marks a RERA-verified project so the badge is visible in a list', () => {
     expect(render().text()).toContain('RERA verified')
     expect(render({ is_rera_verified: false }).text()).not.toContain('RERA verified')

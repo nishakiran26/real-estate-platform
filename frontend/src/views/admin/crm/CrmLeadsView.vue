@@ -9,6 +9,7 @@ import { FOLLOW_UP_VARIANT, formatLocalDate, formatLocalDateTime } from '@/utils
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import SkeletonCard from '@/components/feedback/SkeletonCard.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import ConfigurationSelect from '@/components/common/ConfigurationSelect.vue'
 
 /**
  * Customers: one profile per person, whichever way they got in touch. The
@@ -168,8 +169,8 @@ onMounted(async () => {
           <input v-model="draft.email" class="input" type="email" />
         </label>
         <label class="field">
-          <span class="label">Property type</span>
-          <input v-model="draft.property_type" class="input" placeholder="2 BHK, Villa, Plot" />
+          <span class="label">Configuration</span>
+          <ConfigurationSelect v-model="draft.property_type" value-field="label" />
         </label>
         <label class="field">
           <span class="label">Preferred location</span>

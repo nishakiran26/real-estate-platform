@@ -102,7 +102,8 @@ onMounted(load)
           </div>
           <p class="tiny muted mb-0">
             {{ budget(item) }}
-            <span v-if="item.bhk"> · {{ item.bhk }} BHK</span>
+            <span v-if="item.configuration_label"> · {{ item.configuration_label }}</span>
+            <span v-else-if="item.bhk"> · {{ item.bhk }} BHK</span>
             <span v-if="item.match_count">
               · {{ item.match_count }} match(es) so far
             </span>
