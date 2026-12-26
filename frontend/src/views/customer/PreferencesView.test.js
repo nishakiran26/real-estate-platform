@@ -11,7 +11,22 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/http', () => ({ configureAuth: vi.fn() }))
 vi.mock('@/services/api', () => ({
   authApi: {},
-  publicApi: { meta: () => Promise.resolve({ data: { cities: [], localities: [], property_types: [] } }) },
+  publicApi: {
+    meta: () =>
+      Promise.resolve({
+        data: {
+          cities: [],
+          localities: [],
+          property_types: [],
+          budget_ranges: [
+            { label: 'Below 60 Lakh', min: 0, max: 6000000 },
+            { label: '60 Lakh', min: 6000000, max: 7000000 },
+            { label: '1 Cr', min: 10000000, max: 15000000 },
+            { label: '3 Cr and above', min: 30000000, max: 0 },
+          ],
+        },
+      }),
+  },
   customerApi: {
     preferences: () => api.preferences(),
     savePreferences: (p) => api.savePreferences(p),
@@ -55,6 +70,30 @@ describe('PreferencesView', () => {
     await button(wrapper, 'Change preferences').trigger('click')
     expect(button(wrapper, 'Save preferences')).toBeTruthy()
     expect(wrapper.find('fieldset.prefs-fields').attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers low and high budget as dropdowns, high never below low', async () => {
+    const wrapper = await open({})
+    const selects = wrapper.findAll('select')
+    const low = selects.find((s) => s.text().includes('No minimum'))
+    const high = selects.find((s) => s.text().includes('No maximum'))
+    expect(low.findAll('option').map((o) => o.text())).toEqual(['No minimum', '60 Lakh', '1 Cr', '3 Cr'])
+
+    await low.setValue('10000000')
+    expect(high.findAll('option').map((o) => o.text())).toEqual(['No maximum', '1 Cr', '3 Cr'])
+    await high.setValue('30000000')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.savePreferences).toHaveBeenCalledWith(
+      expect.objectContaining({ min_budget: 10000000, max_budget: 30000000 }),
+    )
+  })
+
+  it('keeps an amount saved before the dropdowns as an option', async () => {
+    const wrapper = await open({ max_budget: 7500000 })
+    const high = wrapper.findAll('select').find((s) => s.text().includes('No maximum'))
+    expect(high.element.value).toBe('7500000')
+    expect(high.text()).toContain('75 L')
   })
 
   it('Clear preferences, once confirmed, saves a blank set and opens the form', async () => {

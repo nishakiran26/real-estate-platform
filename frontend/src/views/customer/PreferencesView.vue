@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import { formatPrice } from '@/utils/format'
 
 const auth = useAuthStore()
 const store = usePropertyStore()
@@ -70,6 +71,29 @@ const consent = reactive({
   whatsapp: false,
   email: true,
 })
+
+/**
+ * The budget steps (60 Lakh … 3 Cr), from the same bands as the searches. An
+ * amount saved before the dropdowns existed is kept as an extra option, so
+ * opening the page never changes it.
+ */
+const budgetSteps = computed(() => {
+  const steps = store.budgetRanges
+    .filter((range) => range.min > 0)
+    .map((range) => ({ value: range.min, label: range.label.replace(/ and above$/i, '') }))
+  for (const amount of [Number(prefs.min_budget), Number(prefs.max_budget)]) {
+    if (amount > 0 && !steps.some((step) => step.value === amount)) {
+      steps.push({ value: amount, label: formatPrice(amount).replace('₹', '') })
+    }
+  }
+  return steps.sort((a, b) => a.value - b.value)
+})
+const minBudgetOptions = computed(() =>
+  budgetSteps.value.filter((step) => !Number(prefs.max_budget) || step.value <= Number(prefs.max_budget)),
+)
+const maxBudgetOptions = computed(() =>
+  budgetSteps.value.filter((step) => step.value >= (Number(prefs.min_budget) || 0)),
+)
 
 const localityOptions = computed(() => {
   const city = store.cities.find((item) => item.name === prefs.preferred_city)
@@ -233,13 +257,23 @@ async function unsubscribeAll() {
           </label>
 
           <label class="field">
-            <span class="label">Minimum budget (₹)</span>
-            <input v-model="prefs.min_budget" class="input" type="number" min="0" />
+            <span class="label">Low budget</span>
+            <select v-model.number="prefs.min_budget" class="select">
+              <option :value="0">No minimum</option>
+              <option v-for="step in minBudgetOptions" :key="step.value" :value="step.value">
+                {{ step.label }}
+              </option>
+            </select>
           </label>
 
           <label class="field">
-            <span class="label">Maximum budget (₹)</span>
-            <input v-model="prefs.max_budget" class="input" type="number" min="0" />
+            <span class="label">High budget</span>
+            <select v-model.number="prefs.max_budget" class="select">
+              <option :value="0">No maximum</option>
+              <option v-for="step in maxBudgetOptions" :key="step.value" :value="step.value">
+                {{ step.label }}
+              </option>
+            </select>
           </label>
 
           <label class="field">
