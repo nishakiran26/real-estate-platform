@@ -53,6 +53,13 @@ describe('CompareView', () => {
     expect(compare).toHaveBeenCalledTimes(1)
   })
 
+  it('Back goes to the property list when the page was opened from a link', async () => {
+    const { wrapper, router } = await open('/properties/compare?ids=3,6')
+    await wrapper.find('button.back-btn').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('properties')
+  })
+
   it('Remove takes a property out of the address without adding it to the selection', async () => {
     const store = usePropertyStore()
     const { wrapper, router } = await open('/properties/compare?ids=3,6')

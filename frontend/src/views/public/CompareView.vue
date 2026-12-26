@@ -62,6 +62,19 @@ function remove(item) {
   router.replace({ name: 'compare', query: left.length ? { ids: left.join(',') } : {} })
 }
 
+/**
+ * Back to the page the visitor came from (a listing, the dashboard). Opened
+ * from a shared link there is no earlier page here, so it goes to the list
+ * of properties instead.
+ */
+function goBack() {
+  if (typeof window !== 'undefined' && window.history.state?.back) {
+    router.back()
+  } else {
+    router.push({ name: 'properties' })
+  }
+}
+
 /** Empties the saved selection and the table, and drops the ids from the address. */
 function clearSelection() {
   store.clearCompare()
@@ -91,6 +104,9 @@ watch(
 
 <template>
   <div class="container section">
+    <button type="button" class="back-btn" @click="goBack">
+      <span aria-hidden="true">←</span> Back
+    </button>
     <header class="section-head">
       <div>
         <h1>Compare properties</h1>
@@ -216,6 +232,21 @@ watch(
 </template>
 
 <style scoped>
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.back-btn:hover { background: var(--brand-50); border-color: var(--brand-700); }
 .compare-table { min-width: 720px; }
 .row-head {
   position: sticky;
