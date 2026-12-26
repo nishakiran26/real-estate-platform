@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { publicApi } from '@/services/api'
 import { usePropertyStore } from '@/stores/property'
 import { useSeo } from '@/composables/useSeo'
@@ -10,6 +10,7 @@ import {
 } from '@/utils/format'
 
 const route = useRoute()
+const router = useRouter()
 const store = usePropertyStore()
 const { setMeta } = useSeo()
 
@@ -48,9 +49,24 @@ async function load() {
   }
 }
 
+/**
+ * The table comes from the ids in the address, so removing a property also
+ * takes it out of the address; otherwise a reload (or the watcher) would bring
+ * it back. Only a property in the saved selection is toggled, since toggling
+ * one that is not there would add it.
+ */
 function remove(item) {
-  store.toggleCompare(item)
+  if (store.inCompare(item.id)) store.toggleCompare(item)
   items.value = items.value.filter((entry) => entry.id !== item.id)
+  const left = items.value.map((entry) => entry.id)
+  router.replace({ name: 'compare', query: left.length ? { ids: left.join(',') } : {} })
+}
+
+/** Empties the saved selection and the table, and drops the ids from the address. */
+function clearSelection() {
+  store.clearCompare()
+  items.value = []
+  router.replace({ name: 'compare', query: {} })
 }
 
 onMounted(() => {
@@ -61,7 +77,16 @@ onMounted(() => {
   load()
 })
 
-watch(() => route.query.ids, load)
+// A new set of ids in the address loads again; one that already matches the
+// table (after Remove or Clear) does not, so a single remaining property is
+// never sent to the server, which compares two or more.
+watch(
+  () => route.query.ids,
+  () => {
+    const shown = items.value.map((entry) => entry.id).join(',')
+    if (ids.value.join(',') !== shown) load()
+  },
+)
 </script>
 
 <template>
@@ -71,7 +96,7 @@ watch(() => route.query.ids, load)
         <h1>Compare properties</h1>
         <p>Price, area, possession and RERA status side by side</p>
       </div>
-      <button v-if="items.length" class="btn btn-outline btn-sm" @click="store.clearCompare()">
+      <button v-if="items.length" class="btn btn-outline btn-sm" @click="clearSelection">
         Clear selection
       </button>
     </header>
