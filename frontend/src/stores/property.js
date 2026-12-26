@@ -36,8 +36,14 @@ export const usePropertyStore = defineStore('property', {
     cities: (state) => state.reference?.cities || [],
     // A–Z, whatever order the API sent them in, so every locality list in the
     // app reads alphabetically.
+    // Popular localities first, in the order NestSpace set (Kharadi, then
+    // Hinjawadi, in Pune); the rest A–Z.
     localities: (state) =>
-      [...(state.reference?.localities || [])].sort((a, b) => a.name.localeCompare(b.name)),
+      [...(state.reference?.localities || [])].sort((a, b) => {
+        if (a.is_popular !== b.is_popular) return a.is_popular ? -1 : 1
+        if (a.is_popular && a.display_order !== b.display_order) return (a.display_order || 0) - (b.display_order || 0)
+        return a.name.localeCompare(b.name)
+      }),
     liveCities: (state) => (state.reference?.cities || []).filter((city) => city.is_live),
     amenities: (state) => state.reference?.amenities || [],
     propertyTypes: (state) => state.reference?.property_types || [],

@@ -313,16 +313,27 @@ func TestKeywordSearchMatchesTheLocalityName(t *testing.T) {
 	}
 }
 
-func TestLocalitiesAreAlphabetical(t *testing.T) {
+func TestLocalitiesArePopularFirstThenAlphabetical(t *testing.T) {
 	env := setup(t)
 	cityID, _ := env.seedLocation(t)
 	for _, name := range []string{"Wakad", "Aundh", "Kharadi"} {
 		env.db.Create(&models.Locality{CityID: cityID, Name: name, Slug: "x-" + name, DisplayOrder: 1})
 	}
 	res := env.do(t, http.MethodGet, fmt.Sprintf("/api/v1/localities?city_id=%d", cityID), "", nil)
+	// The popular localities lead (Kharadi, then Hinjawadi, in Pune); every
+	// other locality follows in A–Z order.
 	var names []string
+	popularDone := false
 	for _, item := range res.List {
-		names = append(names, item.(map[string]any)["name"].(string))
+		m := item.(map[string]any)
+		if m["is_popular"] == true {
+			if popularDone {
+				t.Fatalf("a popular locality came after the A–Z list: %v", m["name"])
+			}
+			continue
+		}
+		popularDone = true
+		names = append(names, m["name"].(string))
 	}
 	for i := 1; i < len(names); i++ {
 		if strings.ToLower(names[i-1]) > strings.ToLower(names[i]) {

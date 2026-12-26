@@ -33,6 +33,16 @@ const enquiry = ref(null)
 const projects = ref([])
 const projectsLoading = ref(true)
 
+// The location chips: popular localities of the live city (Pune), Kharadi
+// first. Each opens that locality's own listing page.
+const popularLocalities = computed(() => {
+  const live = new Map(store.cities.filter((city) => city.is_live).map((city) => [city.id, city.slug]))
+  return store.localities
+    .filter((locality) => locality.is_popular && live.has(locality.city_id))
+    .slice(0, 6)
+    .map((locality) => ({ ...locality, citySlug: live.get(locality.city_id) }))
+})
+
 // Pune is live; every other city is shown as coming soon, plus a tile for the
 // cities that are not in the list yet.
 const cityTiles = computed(() => {
@@ -117,10 +127,11 @@ onMounted(async () => {
         <div class="quick-links">
           <span class="tiny">Popular:</span>
           <RouterLink
-            v-for="locality in store.localities.filter((l) => l.is_popular).slice(0, 5)"
+            v-for="locality in popularLocalities"
             :key="locality.id"
-            :to="{ name: 'properties', query: { city: 'pune', locality: locality.slug } }"
+            :to="{ name: 'locality', params: { citySlug: locality.citySlug, localitySlug: locality.slug } }"
             class="quick-chip"
+            :data-test="`locality-${locality.slug}`"
           >
             {{ locality.name }}
           </RouterLink>

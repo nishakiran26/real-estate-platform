@@ -15,20 +15,29 @@ vi.mock('@/services/api', () => {
     },
   }
 })
-vi.mock('@/stores/property', () => ({
-  usePropertyStore: () => ({ cities: [], localities: [], loadReference: () => Promise.resolve() }),
-}))
+// Already in store order: Kharadi first, then Hinjawadi.
+const storeState = {
+  cities: [{ id: 1, name: 'Pune', slug: 'pune', is_live: true }, { id: 2, name: 'Mumbai', slug: 'mumbai', is_live: false }],
+  localities: [
+    { id: 12, city_id: 1, name: 'Kharadi', slug: 'kharadi', is_popular: true },
+    { id: 11, city_id: 1, name: 'Hinjawadi', slug: 'hinjawadi', is_popular: true },
+    { id: 20, city_id: 2, name: 'Powai', slug: 'powai', is_popular: true },
+    { id: 13, city_id: 1, name: 'Aundh', slug: 'aundh', is_popular: false },
+  ],
+  loadReference: () => Promise.resolve(),
+}
+vi.mock('@/stores/property', () => ({ usePropertyStore: () => storeState }))
 vi.mock('@/composables/useSeo', () => ({ useSeo: () => ({ setMeta: () => {} }) }))
 
 const Stub = { template: '<div />' }
-const NAMES = ['home', 'properties', 'rent', 'projects', 'city', 'static-page', 'login', 'register', 'post-property', 'broker', 'sell', 'contact']
+const NAMES = ['home', 'properties', 'rent', 'projects', 'city', 'locality', 'static-page', 'login', 'register', 'post-property', 'broker', 'sell', 'contact']
 
 async function mountHome() {
   setActivePinia(createPinia())
   localStorage.clear()
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: NAMES.map((name) => ({ path: name === 'home' ? '/' : name === 'city' ? '/city/:citySlug' : name === 'static-page' ? '/page/:slug' : `/${name}`, name, component: name === 'home' ? HomeView : Stub })),
+    routes: NAMES.map((name) => ({ path: name === 'home' ? '/' : name === 'city' ? '/city/:citySlug' : name === 'locality' ? '/city/:citySlug/:localitySlug' : name === 'static-page' ? '/page/:slug' : `/${name}`, name, component: name === 'home' ? HomeView : Stub })),
   })
   await router.push('/')
   const wrapper = mount(HomeView, {
@@ -43,6 +52,14 @@ async function mountHome() {
 
 describe('Homepage action cards', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('links each locality chip to its own listing page, Kharadi first', async () => {
+    const { wrapper } = await mountHome()
+    const chips = wrapper.findAll('.quick-links .quick-chip')
+    expect(chips.map((c) => c.text())).toEqual(['Kharadi', 'Hinjawadi'])
+    expect(chips[0].attributes('href')).toBe('/city/pune/kharadi')
+    expect(chips[1].attributes('href')).toBe('/city/pune/hinjawadi')
+  })
 
   it('shows the four cards in the order asked for', async () => {
     const { wrapper } = await mountHome()

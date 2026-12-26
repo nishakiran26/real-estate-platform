@@ -55,18 +55,89 @@ function readQuery() {
   page.value = Number(query.page) || 1
 }
 
+// The page for a location: /city/pune/kharadi to buy, /rent/pune/kharadi to
+// rent. Projects keep the location in the query string.
+const LOCATION_ROUTES = {
+  BUY: ['properties', 'city', 'locality'],
+  RENT: ['rent', 'rent-city', 'rent-locality'],
+}
+
+function locationTarget(forPurpose = purpose.value) {
+  if (isProjects.value) return { name: 'projects' }
+  const [base, cityRoute, localityRoute] = LOCATION_ROUTES[forPurpose]
+  if (filters.city && filters.locality) {
+    return { name: localityRoute, params: { citySlug: filters.city, localitySlug: filters.locality } }
+  }
+  if (filters.city) return { name: cityRoute, params: { citySlug: filters.city } }
+  return { name: base }
+}
+
 function writeQuery(extra = {}) {
+  const location = locationTarget()
+  const inPath = location.params || {}
   const query = {}
   for (const key of FILTER_KEYS) {
     // Location that lives in the path is not duplicated in the query string.
-    if (key === 'city' && route.params.citySlug) continue
-    if (key === 'locality' && route.params.localitySlug) continue
+    if (key === 'city' && inPath.citySlug) continue
+    if (key === 'locality' && inPath.localitySlug) continue
     if (filters[key] !== '' && filters[key] !== undefined) query[key] = filters[key]
   }
   if (sort.value && sort.value !== 'relevance') query.sort = sort.value
   const target = { ...query, ...extra }
   if (Number(target.page) === 1) delete target.page
-  router.push({ name: route.name, params: route.params, query: target })
+  router.push({ ...location, query: target })
+}
+
+// The city and locality as records, for their real names ("Viman Nagar, Pune").
+const cityRecord = computed(() => store.cities.find((item) => item.slug === filters.city) || null)
+const localityRecord = computed(() =>
+  store.localities.find(
+    (item) => item.slug === filters.locality && (!cityRecord.value || item.city_id === cityRecord.value.id),
+  ) || null,
+)
+const cityName = computed(() => cityRecord.value?.name || (filters.city ? titleCase(filters.city) : ''))
+const localityName = computed(() => localityRecord.value?.name || (filters.locality ? titleCase(filters.locality) : ''))
+const placeName = computed(() =>
+  localityName.value ? [localityName.value, cityName.value].filter(Boolean).join(', ') : cityName.value,
+)
+
+// Buy and Rent for the same place, keeping the BHK and property type. Budgets
+// differ (price against monthly rent), so they are not carried over.
+function purposeTarget(forPurpose) {
+  const target = locationTarget(forPurpose)
+  const query = {}
+  for (const key of ['configuration', 'property_type']) if (filters[key]) query[key] = filters[key]
+  if (!target.params?.citySlug && filters.city) query.city = filters.city
+  if (!target.params?.localitySlug && filters.locality) query.locality = filters.locality
+  return { ...target, query }
+}
+
+// Filters beyond the location itself.
+const extraFilters = computed(() =>
+  FILTER_KEYS.some((key) => key !== 'city' && key !== 'locality' && filters[key] !== '' && filters[key] !== undefined),
+)
+
+// Other places in the same city to try when this one has nothing.
+const otherLocalities = computed(() => {
+  const all = store.localitiesForCity(filters.city || 'pune').filter((item) => item.slug !== filters.locality)
+  const popular = all.filter((item) => item.is_popular)
+  return (popular.length ? popular : all).slice(0, 6)
+})
+
+function localityLink(locality) {
+  const [, , localityRoute] = LOCATION_ROUTES[purpose.value]
+  return { name: localityRoute, params: { citySlug: filters.city || 'pune', localitySlug: locality.slug } }
+}
+
+// "Hinjewadi" and "Hinjawadi" are the same place: a link with the other
+// spelling opens the real page instead of an empty one.
+function skeleton(slug) {
+  return String(slug).toLowerCase().replace(/[^a-z]/g, '').replace(/[aeiouy]/g, '')
+}
+function correctedLocality() {
+  if (!filters.locality || localityRecord.value || !store.localities.length) return null
+  const wanted = skeleton(filters.locality)
+  return store.localitiesForCity(filters.city).find((item) => skeleton(item.slug) === wanted) || null
 }
 
 // Purpose comes from the route, not a control: /rent is the rent page and
@@ -169,6 +240,20 @@ async function saveSearch() {
 const heading = computed(() => {
   const parts = []
   const configuration = store.configurationFor(filters.configuration)
+  // A locality page: "Properties in Kharadi, Pune", "2 BHK Properties for rent in …".
+  if (filters.locality) {
+    if (configuration) parts.push(configuration.label)
+    parts.push(
+      filters.property_type
+        ? labelFor(store.propertyTypes, filters.property_type)
+        : isProjects.value
+          ? 'New projects'
+          : 'Properties',
+    )
+    if (isRent.value) parts.push('for rent')
+    parts.push(`in ${placeName.value}`)
+    return parts.join(' ')
+  }
   if (configuration) parts.push(configuration.label)
   parts.push(
     filters.property_type
@@ -180,8 +265,7 @@ const heading = computed(() => {
           : 'Properties for sale',
   )
   if (isRent.value) parts.push('for Rent')
-  if (filters.locality) parts.push(`in ${titleCase(filters.locality)}`)
-  else if (filters.city) parts.push(`in ${titleCase(filters.city)}`)
+  if (filters.city) parts.push(`in ${cityName.value}`)
   return parts.join(' ')
 })
 
@@ -221,10 +305,14 @@ function onApply() {
 }
 
 function onReset() {
-  for (const key of FILTER_KEYS) filters[key] = ''
+  // On a city or locality page, clearing filters keeps the place: the
+  // customer came here for Kharadi and should not have to pick it again.
+  const keep = route.params.citySlug ? { city: filters.city, locality: filters.locality } : {}
+  for (const key of FILTER_KEYS) filters[key] = keep[key] || ''
   page.value = 1
+  sort.value = 'relevance'
   // Clearing filters must not silently move a renter to the buy catalogue.
-  router.push({ name: isRent.value ? 'rent' : 'properties' })
+  router.push(locationTarget())
 }
 
 function changePage(next) {
@@ -239,20 +327,24 @@ function changeSort(value) {
   writeQuery({ page: 1 })
 }
 
+function openPage() {
+  readQuery()
+  const fixed = correctedLocality()
+  if (fixed) {
+    filters.locality = fixed.slug
+    router.replace({ ...locationTarget(), query: route.query })
+    return
+  }
+  load()
+}
+
 onMounted(async () => {
   await store.loadReference()
-  readQuery()
-  load()
+  openPage()
 })
 
 // Reacting to the route rather than to the controls keeps back/forward working.
-watch(
-  () => route.fullPath,
-  () => {
-    readQuery()
-    load()
-  },
-)
+watch(() => route.fullPath, openPage)
 </script>
 
 <template>
@@ -265,17 +357,20 @@ watch(
       </RouterLink>
       <template v-if="filters.city">
         <span aria-hidden="true">/</span>
-        <span>{{ titleCase(filters.city) }}</span>
+        <RouterLink v-if="filters.locality && !isProjects" :to="{ name: LOCATION_ROUTES[purpose][1], params: { citySlug: filters.city } }">
+          {{ cityName }}
+        </RouterLink>
+        <span v-else>{{ cityName }}</span>
       </template>
       <template v-if="filters.locality">
         <span aria-hidden="true">/</span>
-        <span>{{ titleCase(filters.locality) }}</span>
+        <span>{{ localityName }}</span>
       </template>
     </nav>
 
     <header class="listing-head">
       <div>
-        <h1>{{ heading }}</h1>
+        <h1 data-test="listing-heading">{{ heading }}</h1>
         <p class="muted small mb-0">
           <template v-if="store.loading">Searching…</template>
           <template v-else>
@@ -285,6 +380,11 @@ watch(
       </div>
 
       <div class="row">
+        <!-- Buy or rent in the same place, without choosing it again. -->
+        <nav v-if="filters.city && !isProjects" class="purpose-switch" aria-label="Buy or rent">
+          <RouterLink :to="purposeTarget('BUY')" :class="{ on: !isRent }" data-test="switch-buy">Buy</RouterLink>
+          <RouterLink :to="purposeTarget('RENT')" :class="{ on: isRent }" data-test="switch-rent">Rent</RouterLink>
+        </nav>
         <!-- Offered on rent only, and only once the search has been narrowed:
              saving "every flat in Pune" would notify on the whole catalogue. -->
         <button
@@ -345,6 +445,33 @@ watch(
           </div>
         </div>
 
+        <!-- A locality with nothing listed yet: say so plainly and offer the
+             other Pune locations, rather than an empty page. -->
+        <div
+          v-else-if="filters.locality && !store.loading && !store.error && !store.results.length && !extraFilters"
+          class="panel empty-place"
+          data-test="empty-locality"
+        >
+          <h3>No properties currently available in this location</h3>
+          <p class="muted">
+            There are no {{ isRent ? 'homes for rent' : 'properties' }} listed in {{ placeName }} right now. New
+            listings are checked and added regularly. Explore other {{ cityName || 'Pune' }} locations:
+          </p>
+          <div class="place-chips">
+            <RouterLink v-for="item in otherLocalities" :key="item.id" :to="localityLink(item)" class="place-chip">
+              {{ item.name }}
+            </RouterLink>
+          </div>
+          <div class="row">
+            <RouterLink class="btn btn-primary" :to="{ name: LOCATION_ROUTES[purpose][1], params: { citySlug: filters.city || 'pune' } }">
+              See all {{ isRent ? 'rentals' : 'properties' }} in {{ cityName || 'Pune' }}
+            </RouterLink>
+            <RouterLink class="btn btn-outline" :to="purposeTarget(isRent ? 'BUY' : 'RENT')">
+              {{ isRent ? 'Properties to buy' : 'Homes to rent' }} in {{ localityName }}
+            </RouterLink>
+          </div>
+        </div>
+
         <PropertyGrid
           v-else
           :properties="store.results"
@@ -382,6 +509,39 @@ watch(
 
 <style scoped>
 .listing { padding: 22px 0 40px; }
+
+.purpose-switch {
+  display: inline-flex;
+  border: 1px solid var(--ink-200);
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--white);
+}
+.purpose-switch a {
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-600);
+  text-decoration: none;
+}
+.purpose-switch a.on { background: var(--brand-700, var(--brand-800)); color: var(--white); }
+
+.empty-place { text-align: center; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.empty-place h3 { margin: 0; }
+.empty-place p { max-width: 520px; margin: 0; }
+.empty-place .row { justify-content: center; flex-wrap: wrap; }
+.place-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.place-chip {
+  border: 1px solid var(--ink-200);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.86rem;
+  color: var(--brand-800);
+  background: var(--brand-50);
+  text-decoration: none;
+}
+.place-chip:hover { border-color: var(--brand-700, var(--brand-800)); }
 
 .crumbs { display: flex; gap: 7px; color: var(--ink-500); margin-bottom: 14px; flex-wrap: wrap; }
 .crumbs a { color: var(--ink-600); }

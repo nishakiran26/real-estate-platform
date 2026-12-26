@@ -102,7 +102,11 @@ func prepareSchema(db *gorm.DB, cfg *config.Config) error {
 	}
 	// Owners, brokers and builders have their own roles now; this runs even
 	// when seeding is off, so an existing database is moved over once.
-	return database.MigrateListerRoles(db)
+	if err := database.MigrateListerRoles(db); err != nil {
+		return err
+	}
+	// Kharadi first, then Hinjawadi, in an existing database too (once).
+	return database.PuneLocalityPriority(db)
 }
 
 // buildStorage selects the file storage provider named in the configuration.

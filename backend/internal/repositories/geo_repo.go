@@ -184,9 +184,13 @@ func (r *geoRepo) ListLocalities(ctx context.Context, cityID uint, popularOnly b
 		q = q.Where("is_popular = ?", true)
 	}
 	var list []models.Locality
-	// Alphabetical: a visitor scanning for a locality expects A–Z, not the
-	// order an administrator happened to enter them in.
-	err := q.Preload("City").Order("localities.name ASC").Find(&list).Error
+	// The popular localities come first, in the order the administrator set
+	// (Kharadi, then Hinjawadi, in Pune); the rest follow A–Z, which is what
+	// a visitor scanning a long list expects.
+	err := q.Preload("City").
+		Order("localities.is_popular DESC").
+		Order("CASE WHEN localities.is_popular THEN localities.display_order ELSE 0 END ASC").
+		Order("localities.name ASC").Find(&list).Error
 	return list, err
 }
 
@@ -202,7 +206,7 @@ func (r *geoRepo) PopularLocalities(ctx context.Context, limit int) ([]LocalityS
 			AND properties.deleted_at IS NULL
 			AND properties.property_status IN ?`, PublicStatuses).
 		Group("localities.id, localities.name, localities.slug, localities.city_id, cities.name, cities.slug").
-		Order("localities.is_popular DESC, property_count DESC").
+		Order("localities.is_popular DESC, localities.display_order ASC, property_count DESC").
 		Limit(limit).Scan(&stats).Error
 	return stats, err
 }

@@ -35,6 +35,9 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 	if err := seedCities(db); err != nil {
 		return err
 	}
+	if err := PuneLocalityPriority(db); err != nil {
+		return err
+	}
 	if err := seedStaticPages(db); err != nil {
 		return err
 	}
@@ -46,6 +49,29 @@ func Seed(db *gorm.DB, cfg *config.Config) error {
 		return err
 	}
 	return seedBanners(db)
+}
+
+// PuneLocalityPriority puts Kharadi first and Hinjawadi second among Pune's
+// localities, once: a marker in site_settings records that it has run, so an
+// order the administrator sets afterwards is never overwritten.
+func PuneLocalityPriority(db *gorm.DB) error {
+	const marker = "migration.pune_locality_priority"
+	var done int64
+	if err := db.Model(&models.SiteSetting{}).Where("`key` = ?", marker).Count(&done).Error; err != nil {
+		return err
+	}
+	if done > 0 {
+		return nil
+	}
+	order := []string{"kharadi", "hinjawadi", "baner", "wakad", "viman-nagar"}
+	for i, slug := range order {
+		if err := db.Exec(`UPDATE localities SET display_order = ?, is_popular = TRUE
+			WHERE slug = ? AND city_id = (SELECT id FROM cities WHERE slug = 'pune' AND deleted_at IS NULL)`,
+			i+1, slug).Error; err != nil {
+			return fmt.Errorf("pune locality order: %w", err)
+		}
+	}
+	return db.Create(&models.SiteSetting{Key: marker, Value: "done"}).Error
 }
 
 // MigrateListerRoles moves every account that still has the old shared CLIENT
@@ -181,10 +207,11 @@ func seedCities(db *gorm.DB) error {
 				IsLive: true, // the launch city; the others show as "Upcoming soon"
 			},
 			localities: []models.Locality{
-				{Name: "Baner", Pincode: "411045", Latitude: 18.5590, Longitude: 73.7868, AvgPricePerSqft: 11500, IsPopular: true, DisplayOrder: 1},
-				{Name: "Wakad", Pincode: "411057", Latitude: 18.5975, Longitude: 73.7628, AvgPricePerSqft: 9800, IsPopular: true, DisplayOrder: 2},
-				{Name: "Hinjawadi", Pincode: "411057", Latitude: 18.5913, Longitude: 73.7389, AvgPricePerSqft: 8900, IsPopular: true, DisplayOrder: 3},
-				{Name: "Kharadi", Pincode: "411014", Latitude: 18.5515, Longitude: 73.9430, AvgPricePerSqft: 12200, IsPopular: true, DisplayOrder: 4},
+				// NestSpace's focus: Kharadi first, then Hinjawadi.
+				{Name: "Kharadi", Pincode: "411014", Latitude: 18.5515, Longitude: 73.9430, AvgPricePerSqft: 12200, IsPopular: true, DisplayOrder: 1},
+				{Name: "Hinjawadi", Pincode: "411057", Latitude: 18.5913, Longitude: 73.7389, AvgPricePerSqft: 8900, IsPopular: true, DisplayOrder: 2},
+				{Name: "Baner", Pincode: "411045", Latitude: 18.5590, Longitude: 73.7868, AvgPricePerSqft: 11500, IsPopular: true, DisplayOrder: 3},
+				{Name: "Wakad", Pincode: "411057", Latitude: 18.5975, Longitude: 73.7628, AvgPricePerSqft: 9800, IsPopular: true, DisplayOrder: 4},
 				{Name: "Viman Nagar", Pincode: "411014", Latitude: 18.5679, Longitude: 73.9143, AvgPricePerSqft: 13000, IsPopular: true, DisplayOrder: 5},
 				{Name: "Kothrud", Pincode: "411038", Latitude: 18.5074, Longitude: 73.8077, AvgPricePerSqft: 12800, IsPopular: false, DisplayOrder: 6},
 				{Name: "Hadapsar", Pincode: "411028", Latitude: 18.5089, Longitude: 73.9260, AvgPricePerSqft: 9200, IsPopular: false, DisplayOrder: 7},
