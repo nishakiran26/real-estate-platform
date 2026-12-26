@@ -14,6 +14,15 @@ const { startPosting } = usePostProperty()
 // Who can post free: everyone.
 const POSTERS = ['Owners', 'Customers', 'Brokers', 'Builders']
 
+// The four things people come to do, in the order the business asked for.
+// Searching opens results; listing opens the form (after sign-up or login).
+const ACTIONS = [
+  { key: 'buy', title: 'Find a Property on Buy', text: 'I am looking to buy a property.', cta: 'Search homes to buy', to: { name: 'properties' }, icon: 'buy' },
+  { key: 'rent', title: 'Find a Property on Rent', text: 'I am looking for a rental home.', cta: 'Search rentals', to: { name: 'rent' }, icon: 'rent' },
+  { key: 'let', title: 'List Your Property on Rent', text: 'I am an owner and want to rent out my property.', cta: 'List for rent', purpose: 'RENT', icon: 'let' },
+  { key: 'sell', title: 'List Your Property on Sale', text: 'I want to sell my property.', cta: 'List for sale', purpose: 'BUY', icon: 'sell' },
+]
+
 const store = usePropertyStore()
 const { setMeta } = useSeo()
 
@@ -77,22 +86,22 @@ onMounted(async () => {
 
         <!-- Buying through NestSpace is brokerage-free; Broker and Rent may
              carry a brokerage charge, marked * and kept apart from Buy. -->
-        <div class="hero-options" role="navigation" aria-label="What are you looking for?">
-          <RouterLink class="opt opt-buy" :to="{ name: 'properties' }">
+        <!-- <div class="hero-options" role="navigation" aria-label="What are you looking for?"> -->
+          <!-- <RouterLink class="opt opt-buy" :to="{ name: 'properties' }">
             <span class="opt-name">Buy</span>
             <span class="opt-tag">0% Brokerage</span>
-          </RouterLink>
-          <span class="opt-divider" aria-hidden="true"></span>
-          <div class="opt-group">
+          </RouterLink> -->
+          <!-- <span class="opt-divider" aria-hidden="true"></span> -->
+          <!-- <div class="opt-group">
             <RouterLink class="opt" :to="{ name: 'broker' }">
               <span class="opt-name">Broker<span class="star">*</span></span>
             </RouterLink>
             <RouterLink class="opt" :to="{ name: 'rent' }">
               <span class="opt-name">Rent<span class="star">*</span></span>
             </RouterLink>
-          </div>
-        </div>
-        <p class="footnote"><span class="star">*</span> Brokerage charges may apply.</p>
+          </div> -->
+        <!-- </div> -->
+        <!-- <p class="footnote"><span class="star">*</span> Brokerage charges may apply.</p> -->
 
         <p class="lede">
           Every listing on {{ APP_NAME }} is checked by our team before it is published, and new
@@ -119,6 +128,46 @@ onMounted(async () => {
       </div>
     </section>
 
+    <!-- What would you like to do? Four equal cards, then free posting. -->
+    <section class="actions-section">
+      <div class="container">
+        <div class="action-grid">
+          <component
+            :is="item.to ? 'RouterLink' : 'button'"
+            v-for="item in ACTIONS"
+            :key="item.key"
+            :to="item.to"
+            :type="item.to ? undefined : 'button'"
+            class="action-card"
+            :class="`action-${item.key}`"
+            @click="item.purpose && startPosting(item.purpose)"
+          >
+            <span class="action-icon" aria-hidden="true">
+              <svg v-if="item.icon === 'buy'" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h14V10" /><circle cx="12" cy="14.5" r="2.6" /><path d="m14 16.5 2.5 2.5" /></svg>
+              <svg v-else-if="item.icon === 'rent'" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v10h14V10" /><circle cx="10" cy="15" r="2" /><path d="M12 15h5M15.5 15v2" /></svg>
+              <svg v-else-if="item.icon === 'let'" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12" /><path d="M9 21v-6h6v6" /><path d="M7 3v3" /><rect x="14" y="7.5" width="6" height="4" rx="0.8" /></svg>
+              <svg v-else viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12" /><path d="M9 21v-6h6v6" /><path d="M15 3.5h5v4h-5z" /><path d="M17.5 7.5V10" /></svg>
+            </span>
+            <span class="action-title">{{ item.title }}</span>
+            <span class="action-text">{{ item.text }}</span>
+            <span class="action-cta">{{ item.cta }} →</span>
+          </component>
+        </div>
+
+        <div class="post-free">
+          <button type="button" class="post-free-big" @click="startPosting()">
+            <span class="free-pill">100% FREE</span>
+            <span>+ POST PROPERTY FREE</span>
+          </button>
+          <p class="post-free-note">
+            For
+            <template v-for="(who, i) in POSTERS" :key="who">{{ i ? (i === POSTERS.length - 1 ? ' and ' : ', ') : '' }}{{ who }}</template>.
+            No registration fees. No listing charges.
+          </p>
+        </div>
+      </div>
+    </section>
+
     <section v-if="home?.banners?.length" class="section-tight">
       <div class="container">
         <div class="banner-strip">
@@ -135,29 +184,6 @@ onMounted(async () => {
               <span v-if="banner.cta_text" class="promo-cta">{{ banner.cta_text }} →</span>
             </div>
           </a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section-tight">
-      <div class="container">
-        <div class="free-post">
-          <div class="free-copy">
-            <span class="free-badge">100% FREE</span>
-            <h2>Post Your Property – 100% FREE for Everyone!</h2>
-            <p class="who">
-              <template v-for="(who, i) in POSTERS" :key="who">
-                <span v-if="i" class="sep" aria-hidden="true">|</span>
-                <span>{{ who }}</span>
-              </template>
-            </p>
-          </div>
-          <div class="free-action">
-            <button type="button" class="btn btn-accent btn-lg post-free-btn" @click="startPosting()">
-              + Post Property FREE
-            </button>
-            <p class="free-note">No registration fees. No listing charges.</p>
-          </div>
         </div>
       </div>
     </section>
@@ -376,6 +402,45 @@ onMounted(async () => {
 .star { color: #ffcf70; font-weight: 800; }
 .footnote { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin: 0 0 14px; }
 
+/* The four actions, under the search. */
+.actions-section { padding: 28px 0 8px; }
+.action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.action-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 20px 18px; min-height: 190px;
+  background: var(--white); border: 1px solid var(--ink-200); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm); color: var(--ink-700); text-align: left; font: inherit; cursor: pointer;
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+.action-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--brand-500, var(--brand-600)); color: var(--ink-700); }
+.action-card:focus-visible { outline: 3px solid var(--brand-600); outline-offset: 2px; }
+.action-icon {
+  width: 50px; height: 50px; display: grid; place-items: center; border-radius: 14px;
+  background: var(--brand-50); color: var(--brand-700); margin-bottom: 6px;
+}
+.action-icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.action-let .action-icon, .action-sell .action-icon { background: #fff1e8; color: var(--accent-600); }
+.action-title { font-weight: 800; font-size: 1.02rem; color: var(--ink-900); line-height: 1.3; }
+.action-text { font-size: 0.88rem; color: var(--ink-600); flex: 1; }
+.action-cta { font-size: 0.85rem; font-weight: 700; color: var(--brand-700); }
+.action-let .action-cta, .action-sell .action-cta { color: var(--accent-600); }
+
+.post-free { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 22px; }
+.post-free-big {
+  position: relative; display: inline-flex; align-items: center; gap: 12px;
+  padding: 16px 34px; border: 0; border-radius: var(--radius-full);
+  background: linear-gradient(135deg, #f07a2c 0%, var(--accent-600) 100%); color: var(--white);
+  font: inherit; font-size: 1.12rem; font-weight: 800; letter-spacing: 0.04em; cursor: pointer;
+  box-shadow: 0 10px 24px rgba(224, 98, 26, 0.35); transition: transform var(--transition), box-shadow var(--transition);
+}
+.post-free-big:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(224, 98, 26, 0.45); }
+.post-free-big:focus-visible { outline: 3px solid var(--brand-700); outline-offset: 3px; }
+.free-pill {
+  padding: 4px 10px; border-radius: var(--radius-full); background: var(--white); color: var(--accent-600);
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em;
+}
+.post-free-note { margin: 0; font-size: 0.85rem; color: var(--ink-600); text-align: center; }
+
 /* Free posting, open to everyone. */
 .free-post {
   display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap;
@@ -488,12 +553,25 @@ onMounted(async () => {
 .trust h3 { margin-bottom: 6px; }
 .trust p { max-width: 640px; }
 
+@media (max-width: 960px) {
+  .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+  .action-grid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 640px) {
+  .action-grid { gap: 12px; }
+  .action-card { min-height: 0; padding: 16px 14px; }
+  .action-icon { width: 42px; height: 42px; }
+
   .hero { padding: 36px 0 30px; }
   .opt-divider { display: none; }
   .hero-options { gap: 10px; }
   .opt { padding: 9px 16px; font-size: 0.95rem; }
   .free-post { padding: 22px 18px; text-align: center; justify-content: center; }
+  .post-free-big { width: 100%; justify-content: center; padding: 15px 18px; font-size: 1rem; }
   .who { justify-content: center; }
   .free-action { width: 100%; }
   .post-free-btn { width: 100%; }
