@@ -82,9 +82,14 @@ async function logout() {
         </RouterLink>
 
         <UserMenu v-if="auth.isAuthenticated" />
-        <RouterLink v-else :to="{ name: 'login' }" class="btn btn-ghost btn-sm hide-mobile">
-          Log in
-        </RouterLink>
+        <template v-else>
+          <RouterLink :to="{ name: 'login' }" class="btn btn-ghost btn-sm hide-mobile">
+            Log in
+          </RouterLink>
+          <RouterLink :to="{ name: 'register' }" class="btn btn-primary btn-sm hide-mobile">
+            Create Account
+          </RouterLink>
+        </template>
 
         <button
           class="burger"
