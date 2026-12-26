@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { customerApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { usePropertyStore } from '@/stores/property'
@@ -9,6 +9,37 @@ import { useSubmit } from '@/composables/useAsync'
 const auth = useAuthStore()
 const store = usePropertyStore()
 const ui = useUiStore()
+
+/** The blank form: what Clear preferences goes back to. */
+const EMPTY_PREFS = {
+  preferred_city: '',
+  preferred_locality: '',
+  min_budget: 0,
+  max_budget: 0,
+  property_type: '',
+  bhk: 0,
+  purpose: 'BUY',
+  looking_to_buy: false,
+  looking_to_rent: false,
+  monthly_rent_min: 0,
+  monthly_rent_max: 0,
+  preferred_furnishing: '',
+}
+
+// Saved preferences are shown locked, with Change preferences to edit them;
+// until something is saved the form is open with Save preferences.
+const saved = ref(false)
+const editing = ref(true)
+
+/** Whether the stored preferences say anything at all. */
+function hasAny(p) {
+  return Boolean(
+    p.preferred_city || p.preferred_locality || p.property_type || p.preferred_furnishing ||
+      Number(p.min_budget) || Number(p.max_budget) || Number(p.bhk) ||
+      Number(p.monthly_rent_min) || Number(p.monthly_rent_max) ||
+      p.looking_to_buy || p.looking_to_rent,
+  )
+}
 
 const prefs = reactive({
   preferred_city: '',
@@ -52,22 +83,52 @@ onMounted(async () => {
     customerApi.notificationPreferences().catch(() => null),
   ])
   if (p?.data) Object.assign(prefs, p.data)
+  saved.value = hasAny(prefs)
+  editing.value = !saved.value
   if (n?.data) Object.assign(channels, n.data)
   if (auth.user?.consent) Object.assign(consent, auth.user.consent)
 })
 
-const savePrefs = useSubmit(
-  () =>
-    customerApi.savePreferences({
-      ...prefs,
+function preferencePayload() {
+  return {
+    ...prefs,
       min_budget: Number(prefs.min_budget) || 0,
       max_budget: Number(prefs.max_budget) || 0,
       bhk: Number(prefs.bhk) || 0,
       monthly_rent_min: Number(prefs.monthly_rent_min) || 0,
       monthly_rent_max: Number(prefs.monthly_rent_max) || 0,
-    }),
-  { successMessage: 'Search preferences saved' },
-)
+  }
+}
+
+const savePrefs = useSubmit(() => customerApi.savePreferences(preferencePayload()), {
+  successMessage: 'Search preferences saved',
+  onSuccess: () => {
+    saved.value = hasAny(prefs)
+    editing.value = !saved.value
+  },
+})
+
+/** Wipes the stored preferences after a confirmation, and opens the blank form. */
+async function clearPrefs() {
+  const confirmed = await ui.confirm({
+    title: 'Clear your preferences?',
+    message: 'Your city, budget and other choices will be removed, and dashboard recommendations will no longer follow them.',
+    confirmLabel: 'Clear preferences',
+    danger: true,
+  })
+  if (!confirmed) return
+  const before = { ...prefs }
+  Object.assign(prefs, EMPTY_PREFS)
+  try {
+    await customerApi.savePreferences(preferencePayload())
+    saved.value = false
+    editing.value = true
+    ui.success('Your preferences have been cleared')
+  } catch (err) {
+    Object.assign(prefs, before)
+    ui.error(err?.message || 'Could not clear your preferences. Please try again.')
+  }
+}
 
 const saveChannels = useSubmit(() => customerApi.saveNotificationPreferences(channels), {
   successMessage: 'Notification channels updated',
@@ -110,6 +171,8 @@ async function unsubscribeAll() {
       </p>
 
       <form @submit.prevent="savePrefs.submit()">
+        <!-- Locked once saved; Change preferences opens it again. -->
+        <fieldset class="prefs-fields" :disabled="!editing">
         <!-- The intent decides which catalogue the dashboard recommends from.
              Both can be on: it is one account, not two. -->
         <fieldset class="intents">
@@ -207,9 +270,30 @@ async function unsubscribeAll() {
           </label>
         </div>
 
-        <button class="btn btn-primary" type="submit" :disabled="savePrefs.submitting.value">
-          Save preferences
-        </button>
+        </fieldset>
+
+        <div class="row mt-2">
+          <button
+            v-if="editing"
+            class="btn btn-primary"
+            type="submit"
+            :disabled="savePrefs.submitting.value"
+          >
+            Save preferences
+          </button>
+          <button v-else class="btn btn-primary" type="button" @click="editing = true">
+            Change preferences
+          </button>
+          <button
+            v-if="saved"
+            class="btn btn-ghost"
+            type="button"
+            :disabled="savePrefs.submitting.value"
+            @click="clearPrefs"
+          >
+            Clear preferences
+          </button>
+        </div>
       </form>
     </section>
 
@@ -297,6 +381,9 @@ async function unsubscribeAll() {
   gap: 8px 20px;
   align-items: center;
 }
+.prefs-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.prefs-fields:disabled .input,
+.prefs-fields:disabled .select { background: var(--ink-50, #f7f8fa); color: var(--ink-700); }
 .intents legend {
   padding: 0 6px;
 }
