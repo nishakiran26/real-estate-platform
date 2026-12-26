@@ -2,16 +2,21 @@
 import BrandLogo from '@/components/layout/BrandLogo.vue'
 import NotificationBell from '@/components/layout/NotificationBell.vue'
 import UserMenu from '@/components/layout/UserMenu.vue'
+import CompareTray from '@/components/property/CompareTray.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCrmStore } from '@/stores/crm'
 import { useUiStore } from '@/stores/ui'
+import { usePropertyStore } from '@/stores/property'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const sidebarOpen = ref(false)
+// Properties picked for comparison on the dashboard show in the same tray as
+// on the public site, with its Compare button.
+const properties = usePropertyStore()
 
 /**
  * One shell serves all three consoles; the navigation is derived from the
@@ -244,10 +249,12 @@ async function logout() {
         <RouterLink :to="{ name: 'verify-otp', query: { email: auth.user?.email } }">Verify now</RouterLink>
       </div>
 
-      <main class="page">
+      <main class="page" :class="{ 'with-tray': properties.compareCount }">
         <RouterView />
       </main>
     </div>
+
+    <CompareTray />
 
     <div v-if="sidebarOpen" class="scrim only-mobile" @click="sidebarOpen = false"></div>
   </div>
@@ -255,6 +262,9 @@ async function logout() {
 
 <style scoped>
 .dash { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+
+/* Room for the comparison tray, so it never covers the last row. */
+.page.with-tray { padding-bottom: 96px; }
 
 .sidebar {
   background: var(--brand-900);

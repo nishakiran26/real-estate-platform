@@ -99,6 +99,11 @@ function toggleCompare() {
   }
   if (!store.toggleCompare(props.property)) {
     ui.info('You can compare up to 4 properties at a time')
+    return
+  }
+  // The first pick says where the comparison is, since nothing else changes on screen.
+  if (store.compareCount === 1 && store.inCompare(props.property.id)) {
+    ui.info('Added to compare. Pick at least one more, then press Compare in the bar at the bottom.')
   }
 }
 </script>
