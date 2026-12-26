@@ -88,7 +88,8 @@ func registerPublic(v1 *echo.Group, h Handlers, d Deps, publicLimit, leadLimit, 
 	// A property is addressable by numeric ID or by SEO slug through the same
 	// route; static segments below take priority over the :key parameter.
 	g.GET("/properties", h.Public.ListProperties)
-	g.GET("/properties/compare", h.Public.CompareProperties)
+	// Comparing is for signed-in users only.
+	g.GET("/properties/compare", h.Public.CompareProperties, d.Auth.Require)
 	g.GET("/properties/recently-viewed", h.Public.RecentlyViewed)
 	g.GET("/properties/recommended", h.Public.Recommendations)
 	g.GET("/properties/:key", h.Public.GetProperty)

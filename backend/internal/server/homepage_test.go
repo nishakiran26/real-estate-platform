@@ -88,6 +88,15 @@ func TestHomepageRentalsExcludeLetFlats(t *testing.T) {
 // The same confusion in a different place: a comparison table puts the figures
 // side by side, so a monthly rent beside a sale price reads as one flat being
 // hundreds of times cheaper than the other.
+// Comparing is for signed-in users only; the test below shows a signed-in
+// user reaching the comparison itself.
+func TestCompareNeedsALogin(t *testing.T) {
+	env := setup(t)
+	if anon := env.do(t, http.MethodGet, "/api/v1/properties/compare?ids=1,2", "", nil); anon.Status != http.StatusUnauthorized {
+		t.Errorf("an anonymous comparison: status %d, want 401", anon.Status)
+	}
+}
+
 func TestCompareRefusesToMixRentWithSale(t *testing.T) {
 	env := setup(t)
 	env.intentFixture(t, "73")
@@ -101,8 +110,9 @@ func TestCompareRefusesToMixRentWithSale(t *testing.T) {
 	saleID := int(saleRows[0].(map[string]any)["id"].(float64))
 	rentID := int(rentRows[0].(map[string]any)["id"].(float64))
 
+	buyer, _ := env.register(t, "customer", "comparer73@example.com", "9811100773", "Comparer")
 	mixed := env.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v1/properties/compare?ids=%d,%d", saleID, rentID), "", nil)
+		fmt.Sprintf("/api/v1/properties/compare?ids=%d,%d", saleID, rentID), buyer, nil)
 	if mixed.Status != http.StatusBadRequest {
 		t.Errorf("comparing a rental with a sale listing: status %d (%s), want 400",
 			mixed.Status, mixed.Message)

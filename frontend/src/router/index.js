@@ -25,7 +25,8 @@ const routes = [
         path: 'properties/compare',
         name: 'compare',
         component: () => import('@/views/public/CompareView.vue'),
-        meta: { title: 'Compare properties' },
+        // Comparing needs a login; visitors come back here after it.
+        meta: { title: 'Compare properties', requiresAuth: true },
       },
       {
         path: 'properties/:slug',

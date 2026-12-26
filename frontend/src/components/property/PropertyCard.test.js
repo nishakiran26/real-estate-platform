@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PropertyCard from './PropertyCard.vue'
+import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/api', () => ({
   authApi: {},
@@ -93,8 +94,19 @@ describe('PropertyCard', () => {
     )
   })
 
+  it('sends an anonymous visitor to login when they try to compare', async () => {
+    const wrapper = render()
+    await wrapper.findAll('button').find((b) => b.text() === 'Compare').trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ name: 'login' }))
+    expect(wrapper.text()).not.toContain('Added')
+  })
+
   it('adds and removes the property from the comparison tray', async () => {
     const wrapper = render()
+    const auth = useAuthStore()
+    auth.accessToken = 'token'
+    auth.user = { full_name: 'Buyer', roles: [{ code: 'CUSTOMER' }] }
     const compareButton = wrapper.findAll('button').find((b) => b.text() === 'Compare')
 
     await compareButton.trigger('click')

@@ -1,14 +1,17 @@
 <script setup>
 import { usePropertyStore } from '@/stores/property'
+import { useAuthStore } from '@/stores/auth'
 
 const store = usePropertyStore()
+// The comparison is for signed-in visitors only.
+const auth = useAuthStore()
 </script>
 
 <template>
   <!-- A persistent tray keeps the comparison selection visible while the visitor
        keeps browsing, which is the whole point of collecting it. -->
   <Transition name="tray">
-    <div v-if="store.compareCount" class="compare-tray">
+    <div v-if="auth.isAuthenticated && store.compareCount" class="compare-tray">
       <div class="container inner">
         <div class="items">
           <span class="label">Comparing</span>

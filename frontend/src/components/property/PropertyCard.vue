@@ -87,6 +87,12 @@ async function toggleSave() {
 }
 
 function toggleCompare() {
+  // Comparing is for signed-in visitors; they come back here after login.
+  if (!auth.isAuthenticated) {
+    ui.info('Log in to compare properties')
+    router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
+    return
+  }
   if (!store.toggleCompare(props.property)) {
     ui.info('You can compare up to 4 properties at a time')
   }
