@@ -17,10 +17,10 @@ const POSTERS = ['Owners', 'Customers', 'Brokers', 'Builders']
 // The four things people come to do, in the order the business asked for.
 // Searching opens results; listing opens the form (after sign-up or login).
 const ACTIONS = [
-  { key: 'buy', title: 'Find a Property on Buy', text: 'I am looking to buy a property.', cta: 'Search homes to buy', to: { name: 'properties' }, icon: 'buy' },
-  { key: 'rent', title: 'Find a Property on Rent', text: 'I am looking for a rental home.', cta: 'Search rentals', to: { name: 'rent' }, icon: 'rent' },
-  { key: 'let', title: 'List Your Property on Rent', text: 'I am an owner and want to rent out my property.', cta: 'List for rent', purpose: 'RENT', icon: 'let' },
-  { key: 'sell', title: 'List Your Property on Sale', text: 'I want to sell my property.', cta: 'List for sale', purpose: 'BUY', icon: 'sell' },
+  { key: 'buy', title: 'Find a Property on Buy', text: 'I am looking to buy a property.', to: { name: 'properties' }, icon: 'buy' },
+  { key: 'rent', title: 'Find a Property on Rent', text: 'I am looking for a rental home.', to: { name: 'rent' }, icon: 'rent' },
+  { key: 'let', title: 'List Your Property on Rent', text: 'I am an owner and want to rent out my property.', purpose: 'RENT', icon: 'let' },
+  { key: 'sell', title: 'List Your Property on Sale', text: 'I want to sell my property.', purpose: 'BUY', icon: 'sell' },
 ]
 
 const store = usePropertyStore()
@@ -150,7 +150,6 @@ onMounted(async () => {
             </span>
             <span class="action-title">{{ item.title }}</span>
             <span class="action-text">{{ item.text }}</span>
-            <span class="action-cta">{{ item.cta }} →</span>
           </component>
         </div>
 
@@ -403,27 +402,28 @@ onMounted(async () => {
 .footnote { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin: 0 0 14px; }
 
 /* The four actions, under the search. */
-.actions-section { padding: 28px 0 8px; }
-.action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.actions-section { padding: 20px 0 4px; }
+.action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+/* Compact: a small icon beside the title and one line of text. */
 .action-card {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  padding: 20px 18px; min-height: 190px;
-  background: var(--white); border: 1px solid var(--ink-200); border-radius: var(--radius-lg);
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
+  column-gap: 10px; row-gap: 2px; align-items: center;
+  padding: 12px 14px;
+  background: var(--white); border: 1px solid var(--ink-200); border-radius: var(--radius);
   box-shadow: var(--shadow-sm); color: var(--ink-700); text-align: left; font: inherit; cursor: pointer;
   transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
 }
-.action-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--brand-500, var(--brand-600)); color: var(--ink-700); }
+.action-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); border-color: var(--brand-500, var(--brand-600)); color: var(--ink-700); }
 .action-card:focus-visible { outline: 3px solid var(--brand-600); outline-offset: 2px; }
 .action-icon {
-  width: 50px; height: 50px; display: grid; place-items: center; border-radius: 14px;
-  background: var(--brand-50); color: var(--brand-700); margin-bottom: 6px;
+  grid-row: 1 / span 2;
+  width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px;
+  background: var(--brand-50); color: var(--brand-700);
 }
-.action-icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.action-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .action-let .action-icon, .action-sell .action-icon { background: #fff1e8; color: var(--accent-600); }
-.action-title { font-weight: 800; font-size: 1.02rem; color: var(--ink-900); line-height: 1.3; }
-.action-text { font-size: 0.88rem; color: var(--ink-600); flex: 1; }
-.action-cta { font-size: 0.85rem; font-weight: 700; color: var(--brand-700); }
-.action-let .action-cta, .action-sell .action-cta { color: var(--accent-600); }
+.action-title { font-weight: 700; font-size: 0.9rem; color: var(--ink-900); line-height: 1.25; }
+.action-text { font-size: 0.78rem; color: var(--ink-600); line-height: 1.3; }
 
 .post-free { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 22px; }
 .post-free-big {
@@ -562,9 +562,9 @@ onMounted(async () => {
 }
 
 @media (max-width: 640px) {
-  .action-grid { gap: 12px; }
-  .action-card { min-height: 0; padding: 16px 14px; }
-  .action-icon { width: 42px; height: 42px; }
+  .action-grid { gap: 10px; }
+  .action-card { padding: 10px 12px; }
+  .action-icon { width: 34px; height: 34px; }
 
   .hero { padding: 36px 0 30px; }
   .opt-divider { display: none; }
