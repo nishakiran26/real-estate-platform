@@ -190,13 +190,15 @@ async function logout() {
   gap: 6px;
   padding: 7px 12px;
   border-radius: var(--radius);
-  background: var(--accent-600);
-  color: var(--white);
+  /* Brand-blue outline: orange is kept for the Post Property FREE button. */
+  background: var(--white);
+  border: 1.5px solid var(--brand-700);
+  color: var(--brand-700);
   font-weight: 700;
   font-size: 0.88rem;
   white-space: nowrap;
 }
-.call-link:hover { background: var(--accent-700); color: var(--white); }
+.call-link:hover { background: var(--brand-50); color: var(--brand-800); border-color: var(--brand-800); }
 
 .wa-icon { width: 1.25em; height: 1.25em; fill: currentColor; flex-shrink: 0; vertical-align: -0.25em; }
 .wa-link {
@@ -274,7 +276,7 @@ async function logout() {
   color: var(--ink-700);
   font-weight: 600;
 }
-.mobile-menu .mobile-call { color: var(--accent-700); }
+.mobile-menu .mobile-call { color: var(--brand-700); }
 .mobile-menu .mobile-wa { color: #1f9d55; }
 
 .slide-enter-active, .slide-leave-active { transition: opacity 160ms ease; }
