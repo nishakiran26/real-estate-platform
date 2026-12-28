@@ -130,7 +130,7 @@ async function logout() {
           <RouterLink :to="{ name: 'register' }">Create an account</RouterLink>
         </template>
         <template v-else>
-          <RouterLink :to="auth.isClient || auth.isAdmin ? { name: 'client-settings' } : { name: 'customer-profile' }">Account details</RouterLink>
+          <RouterLink :to="auth.isTeam ? { name: 'admin-account' } : auth.isClient ? { name: 'client-settings' } : { name: 'customer-profile' }">Account details</RouterLink>
           <button class="dropdown-item" @click="logout">Log out</button>
         </template>
       </div>

@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLES } from '@/utils/constants'
-import { consoleRedirect } from './access'
+import { consoleRedirect, dashboardRedirect } from './access'
 
 /**
  * Every view is loaded lazily, so a visitor downloads the public bundle only.
@@ -446,7 +446,7 @@ router.beforeEach(async (to) => {
   if (allowed && !allowed.some((role) => auth.roles.includes(role))) {
     return auth.homeRoute
   }
-  const redirect = consoleRedirect(to, auth)
+  const redirect = consoleRedirect(to, auth) || dashboardRedirect(to, auth)
   if (redirect) return redirect
 
   if (to.meta.guestOnly && auth.isAuthenticated) {

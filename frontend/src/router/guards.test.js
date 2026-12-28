@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLES } from '@/utils/constants'
-import { consoleRedirect } from './access'
+import { afterLoginTarget, consoleRedirect, dashboardRedirect } from './access'
 
 vi.mock('@/services/api', () => ({
   authApi: { me: vi.fn(), refresh: vi.fn(), logout: vi.fn() },
@@ -69,7 +69,7 @@ function buildRouter() {
     if (allowed && !allowed.some((role) => auth.roles.includes(role))) {
       return auth.homeRoute
     }
-    const redirect = consoleRedirect(to, auth)
+    const redirect = consoleRedirect(to, auth) || dashboardRedirect(to, auth)
     if (redirect) return redirect
 
     if (to.meta.guestOnly && auth.isAuthenticated) {
@@ -150,17 +150,56 @@ describe('router guards', () => {
     expect(router.currentRoute.value.name).toBe('client-dashboard')
   })
 
-  it('lets an administrator reach every console', async () => {
+  it('always shows an administrator the admin dashboard, never a customer or lister one', async () => {
     signIn([ROLES.ADMIN])
 
     await router.push('/admin')
     expect(router.currentRoute.value.name).toBe('admin-dashboard')
 
     await router.push('/client')
-    expect(router.currentRoute.value.name).toBe('client-dashboard')
+    expect(router.currentRoute.value.name).toBe('admin-dashboard')
 
     await router.push('/account')
+    expect(router.currentRoute.value.name).toBe('admin-dashboard')
+  })
+
+  it('keeps an account that both buys and lists on both of its dashboards', async () => {
+    signIn([ROLES.CUSTOMER, ROLES.OWNER])
+    await router.push('/account')
     expect(router.currentRoute.value.name).toBe('customer-dashboard')
+    await router.push('/client')
+    expect(router.currentRoute.value.name).toBe('client-dashboard')
+  })
+
+  describe('after signing in', () => {
+    // A customer whose session ran out on their dashboard leaves
+    // ?redirect=/account behind; the next person to sign in must still get
+    // their own dashboard.
+    it('sends an administrator to the admin dashboard, not a redirect to the customer one', () => {
+      const auth = signIn([ROLES.ADMIN])
+      expect(afterLoginTarget('/account', auth, router)).toEqual({ name: 'admin-dashboard' })
+      expect(afterLoginTarget('/client', auth, router)).toEqual({ name: 'admin-dashboard' })
+      expect(afterLoginTarget('/admin/crm', auth, router)).toBe('/admin/crm')
+    })
+
+    it('sends a customer to the customer dashboard, not an admin page', () => {
+      const auth = signIn([ROLES.CUSTOMER])
+      expect(afterLoginTarget('/admin', auth, router)).toEqual({ name: 'customer-dashboard' })
+      expect(afterLoginTarget('/client', auth, router)).toEqual({ name: 'customer-dashboard' })
+      expect(afterLoginTarget('/account', auth, router)).toBe('/account')
+    })
+
+    it('sends a lister to the lister dashboard', () => {
+      const auth = signIn([ROLES.BROKER])
+      expect(afterLoginTarget('/account', auth, router)).toEqual({ name: 'client-dashboard' })
+      expect(afterLoginTarget(undefined, auth, router)).toEqual({ name: 'client-dashboard' })
+    })
+
+    it('returns anyone to the public page they were on', () => {
+      const auth = signIn([ROLES.ADMIN])
+      expect(afterLoginTarget('/', auth, router)).toBe('/')
+      expect(afterLoginTarget('//evil.example', auth, router)).toEqual({ name: 'admin-dashboard' })
+    })
   })
 
   it('lets an employee into the assigned modules only', async () => {

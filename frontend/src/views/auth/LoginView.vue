@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import { afterLoginTarget } from '@/router/access'
 
 const auth = useAuthStore()
 const settings = useSettingsStore()
@@ -42,7 +43,7 @@ function credentials() {
 function afterLogin() {
   const redirect = route.query.redirect
   ui.success(`Welcome back, ${auth.displayName.split(' ')[0]}`)
-  router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : auth.homeRoute)
+  router.push(afterLoginTarget(redirect, auth, router))
 }
 
 const passwordLogin = useSubmit(() => auth.login(credentials()), { onSuccess: afterLogin })

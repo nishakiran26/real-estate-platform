@@ -5,6 +5,7 @@ import { authApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import { afterLoginTarget } from '@/router/access'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -30,7 +31,7 @@ function redirectTarget() {
 
 function next() {
   if (auth.isAuthenticated) {
-    router.push(redirectTarget() || auth.homeRoute)
+    router.push(afterLoginTarget(route.query.redirect, auth, router))
   } else {
     const query = { email: email.value }
     if (redirectTarget()) query.redirect = redirectTarget()

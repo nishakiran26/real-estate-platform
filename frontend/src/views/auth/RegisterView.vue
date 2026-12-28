@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useSubmit } from '@/composables/useAsync'
+import { afterLoginTarget } from '@/router/access'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -124,7 +125,7 @@ const { submit, submitting, error, fieldErrors } = useSubmit(
         return
       }
       ui.success('Welcome to NestSpace!')
-      router.push(redirect || auth.homeRoute)
+      router.push(afterLoginTarget(redirect, auth, router))
     },
   },
 )
